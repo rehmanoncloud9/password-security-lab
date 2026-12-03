@@ -1,11 +1,11 @@
 export type Theme = "light" | "dark";
 
-/** Read only the non-sensitive display preference, falling back to light on restricted storage. */
+/** Read only the non-sensitive display preference, defaulting to the obsidian-slate dark theme. */
 export function readThemePreference(): Theme {
   try {
-    return window.localStorage.getItem("psl-theme") === "dark" ? "dark" : "light";
+    return window.localStorage.getItem("psl-theme") === "light" ? "light" : "dark";
   } catch {
-    return "light";
+    return "dark";
   }
 }
 

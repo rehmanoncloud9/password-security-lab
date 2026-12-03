@@ -8,6 +8,9 @@ import { AttackPage } from "../.test-build/features/AttackPage.js";
 import { BenchmarksPage, ReportsPage } from "../.test-build/features/BenchmarkReports.js";
 import { HashingPage } from "../.test-build/features/HashingPage.js";
 import { readThemePreference, saveThemePreference } from "../.test-build/theme/preferences.js";
+import { analysisReportToCsv, buildSanitizedAnalysisReport } from "../.test-build/app/export.js";
+import { hashAndMeasureWebCrypto, verifyWebCryptoHash } from "../.test-build/app/webcrypto-hashing.js";
+import { analyzePassword, checkLocalBlocklist, evaluatePolicy } from "@psa/core";
 
 let checks = 0;
 
@@ -61,6 +64,8 @@ check("analysis renders real pattern findings locally", () => {
     onClear: noOp,
   }));
   assert.match(html, /PATTERN-AWARE ESTIMATE/);
+  assert.match(html, /Estimated entropy/);
+  assert.match(html, /Export secret-free JSON/);
   assert.match(html, />spatial</);
   assert.match(html, /Analysis executes locally in this browser tab/);
 });
@@ -103,6 +108,7 @@ check("hashing screen reports unavailable service and offers all four algorithms
   for (const algorithm of ["Argon2id", "bcrypt", "PBKDF2-HMAC-SHA256", "SHA-256 (unsafe baseline)"]) {
     assert.ok(html.includes(algorithm), algorithm);
   }
+  assert.match(html, /Browser Web Crypto Lab/);
   assert.match(html, /Loopback API unavailable/);
   assert.match(html, /No verifier has been generated/);
 });
@@ -149,14 +155,63 @@ check("theme preference storage contains only the display setting", () => {
         setItem: (key, value) => values.set(key, value),
       } },
     });
-    assert.equal(readThemePreference(), "light");
-    assert.equal(saveThemePreference("dark"), true);
     assert.equal(readThemePreference(), "dark");
-    assert.deepEqual([...values], [["psl-theme", "dark"]]);
+    assert.equal(saveThemePreference("light"), true);
+    assert.equal(readThemePreference(), "light");
+    assert.deepEqual([...values], [["psl-theme", "light"]]);
   } finally {
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }
 });
+
+check("analysis export sanitization excludes password and derived secrets", () => {
+  const secret = "Canary-Secret-99!Unicorn";
+  const analysis = analyzePassword(secret);
+  const blocklist = checkLocalBlocklist(secret);
+  const policy = evaluatePolicy(secret, "modern_single_factor");
+  const report = buildSanitizedAnalysisReport({
+    analysis,
+    blocklistState: blocklist.state,
+    policy,
+  });
+  const json = JSON.stringify(report);
+  const csv = analysisReportToCsv(report);
+  assert.ok(!json.includes(secret), "JSON export must not contain password");
+  assert.ok(!csv.includes(secret), "CSV export must not contain password");
+  assert.ok(report.strength.estimatedEntropyBits > 0, "Entropy bits must be populated");
+});
+
+const shaRecord = await hashAndMeasureWebCrypto({
+  input: "synthetic-demo-input",
+  algorithm: "sha256",
+  repetitions: 3,
+});
+assert.equal(shaRecord.repetitions, 3);
+assert.ok(shaRecord.medianMs >= 0);
+const shaOk = await verifyWebCryptoHash(shaRecord, "synthetic-demo-input");
+const shaBad = await verifyWebCryptoHash(shaRecord, "wrong-input");
+assert.equal(shaOk.matched, true);
+assert.equal(shaBad.matched, false);
+checks += 1;
+console.log("PASS web crypto sha256 measures and verifies locally");
+
+const pbkdfRecord = await hashAndMeasureWebCrypto({
+  input: "synthetic-demo-input",
+  algorithm: "pbkdf2_sha256",
+  iterations: 10_000,
+  repetitions: 3,
+});
+assert.ok(pbkdfRecord.saltHex && pbkdfRecord.saltHex.length === 32);
+const pbkdfOk = await verifyWebCryptoHash(pbkdfRecord, "synthetic-demo-input");
+const pbkdfBad = await verifyWebCryptoHash(pbkdfRecord, "wrong-input");
+assert.equal(pbkdfOk.matched, true);
+assert.equal(pbkdfBad.matched, false);
+await assert.rejects(
+  () => hashAndMeasureWebCrypto({ input: "x", algorithm: "pbkdf2_sha256", iterations: 100 }),
+  /between 10,000 and 2,000,000/,
+);
+checks += 1;
+console.log("PASS web crypto pbkdf2 measures, verifies, and rejects invalid iterations");
 
 console.log(`${checks} frontend runtime render checks passed.`);
