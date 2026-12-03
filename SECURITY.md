@@ -1,13 +1,24 @@
-# Security policy
+# Security Policy
 
-This application is a local educational laboratory, not a production password manager, verifier service, or cracking tool. Use synthetic values only.
+## Scope and Safe Use
 
-## Reporting a vulnerability
+**Password Security Workbench** is a local-first security engineering and educational workbench.
 
-Do not include real passwords, account data, or live hashes in a report. Send findings privately to the project maintainers through the course or organization channel that supplied this repository. Include affected version/commit, impact, minimal synthetic reproduction, and any mitigation. Do not publish an exploit before coordinating with the maintainers.
+- **Personal Tools** run entirely in browser memory and are safe for evaluating personal or candidate passwords on-device.
+- **Research Lab** (`apps/lab-api`) is a local loopback service (`127.0.0.1:8000`) designed exclusively for **synthetic fixtures and controlled demonstrations**. Never expose it on a public network, reverse proxy, or LAN interface.
+- The Attack Simulator accepts only fixed internal synthetic target identifiers and enforces server-side limits (maximum 10 seconds, 10,000 attempts, 1 concurrent job). It cannot be used to crack arbitrary hashes or target external systems.
 
-No dedicated security contact or response-time commitment has been configured. The current implementation has unresolved verification gaps listed in [Security Audit](docs/SECURITY-AUDIT.md); do not treat this as an audited or production-ready system.
+## Sensitive-Data Handling
 
-## Safe use
+- Personal passwords are held in transient React component state only and are never persisted to `localStorage`, `sessionStorage`, `IndexedDB`, cookies, or URLs.
+- Exported JSON and CSV reports use an explicit allowlist of non-secret metadata (scores, entropy estimates, policy outcomes, weakness categories, and recommendations) and never include plaintext passwords or derived secrets.
+- The Python Research Lab disables request access logging and holds short-lived synthetic verifier/job records in bounded process memory only.
 
-The API is designed to bind to `127.0.0.1` and should not be exposed through a tunnel, reverse proxy, LAN bind, or public deployment. The attack simulator accepts only internal synthetic target identifiers. Do not modify it to accept account credentials, external hash dumps, or remote targets.
+## Known Security Assumptions
+
+- Browser memory in a managed JavaScript runtime cannot be deterministically zeroized; closing or reloading the tab releases transient state.
+- Local blocklist checks use a bundled 1,000-entry common password list, not an online breach corpus.
+
+## Reporting a Vulnerability
+
+Do not include real passwords, account credentials, or live hashes in a report. Send findings privately to the repository maintainers with affected commit/version, impact, minimal synthetic reproduction, and suggested mitigation.

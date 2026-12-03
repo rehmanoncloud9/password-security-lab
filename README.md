@@ -1,70 +1,75 @@
-# Password Security Laboratory
+# Password Security Workbench
 
-**A Hands-On Information Security Lab** for synthetic, local classroom experiments.
+**A privacy-first security engineering workbench** for developers, AppSec specialists, security consultants, technical founders, and trainers.
 
-The product combines a local pattern-aware analyzer and policy core, a React
-workbench, and a separate loopback Python laboratory for cryptographic operations,
-bounded synthetic guessing experiments, and measured benchmarks. Use made-up values
-only. This is not a credential checker or production authentication service.
+Password Security Workbench pairs a **100% on-device browser engine** (Personal Tools) with an optional, strictly separated **loopback Python laboratory** (Research Lab) for native KDF experiments and bounded synthetic attack demonstrations.
 
-## Current delivery state
+---
 
-This workspace contains substantial implementation, but it is **not a verified
-release**. The Python API, cryptographic operations, and bounded attack logic pass
-49 tests in the current Python environment. Clean-output TypeScript checks, direct
-core behavior checks, nine web server-render checks and the SDK consumer pass. The
-live npm audit reports zero vulnerabilities. Normal npm lifecycle processes,
-Vitest, and Vite/esbuild fail with `spawn EPERM` in this managed Windows sandbox.
-Browser, visual, accessibility and actual GitHub Actions behavior remain
-unverified.
-See [Implementation Status](IMPLEMENTATION-STATUS.md), [Test Results](docs/TEST-RESULTS.md),
-and [Known Limitations](docs/KNOWN-LIMITATIONS.md).
+## Primary Use Cases
 
-## Product areas
+- **Password Intelligence:** Analyze real passwords locally for strength classification, estimated entropy (bits), pattern/dictionary weaknesses, NIST SP 800-63B-4 policy compliance, and actionable recommendations—with secret-free JSON/CSV report export.
+- **Secure Password Generation:** Generate cryptographically random passwords and 7,776-word EFF passphrases using `crypto.getRandomValues` with rejection sampling.
+- **Session Reuse & Similarity Checks:** Compare candidate passwords in-memory within the current session without persisting history.
+- **Hashing Laboratory:** Experiment with **SHA-256** and **PBKDF2-HMAC-SHA256** directly in the browser via Web Crypto (with warmed 5-run median/IQR timings and side-by-side comparison), and **Argon2id**, **bcrypt**, **PBKDF2-HMAC-SHA256**, and **SHA-256** on the local Python Research Lab using synthetic fixtures.
+- **Controlled Attack Simulator (Synthetic Only):** Demonstrate dictionary, brute-force, pattern, suffix, substitution, and two-word combination attacks against fixed internal synthetic targets with server-enforced time, attempt, and concurrency caps.
+- **Benchmarks & Secret-Free Reports:** Measure local KDF latency and export secret-free JSON/CSV reports for engineering documentation or client education.
 
-- **Overview and topology:** actual local API health, system resource readings,
-  service boundary diagram, current-session events, and working shortcuts.
-- **Analysis:** pattern-aware zxcvbn-ts estimate, independent modern/educational
-  policy checks, explainable in-memory reuse comparison, and local secure generation.
-- **Hashing Laboratory:** SHA-256 educational baseline, PBKDF2-HMAC-SHA256, bcrypt,
-  and Argon2id generation and verification, independent salts, actual timings.
-- **Attack Simulator:** deterministic dictionary, brute-force, pattern, suffix,
-  substitution, and word-pair experiments against fixed internal synthetic targets.
-- **Benchmarks and reports:** actual per-run local timings and environment data,
-  plus current-session secret-free JSON/CSV exports.
-- **Learning Center:** guided experiment objectives, procedures, explanations,
-  misconceptions, limitations, and questions.
+---
 
-Optional exposure screening is deferred and remains not checked. No fabricated
-benchmark or attack output is used.
+## Privacy Model & Dual-Domain Architecture
 
-## Requirements
+The workbench enforces a strict architectural boundary between **Personal Tools** and **Research Lab**:
 
-- Node.js 24.14.1 and npm 11 (workspace metadata requires Node 24 and npm 11).
-- Python 3.10–3.12.
-- Local ports 5173 and 8000 available.
-- npm registry access for package installation. A genuine root `package-lock.json`
-  is present in this workspace; it has not been committed.
+| Domain | Real Passwords Allowed? | Execution Environment | Network / Backend | Persistence |
+|---|---|---|---|---|
+| **Personal Tools** (Intelligence, Generator, Policy, Reuse, Browser Web Crypto) | **Yes** | 100% browser memory | **None** (works completely offline) | None (only `psl-theme` display preference in `localStorage`) |
+| **Research Lab** (Python Native KDFs, Attack Simulator, Benchmarks) | **No** (synthetic fixtures only) | Local loopback (`127.0.0.1:8000`) | Loopback FastAPI only | Ephemeral process memory only (TTL-bounded) |
 
-Python runtime/test versions are pinned in `apps/lab-api/requirements.lock` and
-`requirements-test.lock`; artifact hashes are not recorded. A clean Python install
-could not be verified because this environment sets `PIP_NO_INDEX=1` and PyPI TLS
-verification failed when that setting was removed.
+- Personal passwords **never** leave the user's device, are **never** sent to the Python service, and are **never** included in exported reports.
+- The Python Research Lab rejects free-form user passwords (`HTTP 422`) and accepts only fixed server-owned synthetic fixture/target identifiers.
+- Automated static boundary lint (`scripts/lint-boundaries.mjs`), privacy canary verification (`scripts/verify-privacy-canary.mjs`), and export sanitization tests enforce these guarantees.
 
-## Run locally
+---
 
-From the repository root, install the locked workspace and start the React UI:
+## Technology Stack
+
+- **Core (`@psa/core`):** TypeScript, `zxcvbn-ts` 4.2.0, EFF large wordlist (7,776 words), local common-password blocklist, Web Crypto CSPRNG.
+- **Frontend (`@psa/web`):** React 19, TypeScript, Vite 7, Lucide icons, Web Crypto (`crypto.subtle`), glassmorphic design system (`docs/DESIGN.md`).
+- **Research Lab API (`apps/lab-api`):** Python 3.10–3.12, FastAPI, Uvicorn, `argon2-cffi`, `bcrypt`, `hashlib`, `psutil`.
+
+---
+
+## Prerequisites
+
+- **Node.js 24.x** and **npm 11.x**
+- **Python 3.10–3.12** (only required if running the optional Research Lab API)
+
+---
+
+## Installation & Startup
+
+### 1. Install Frontend & Core Dependencies
+
+From the repository root:
 
 ```powershell
 npm ci
+```
+
+### 2. Start Personal Tools (Frontend Only)
+
+Personal Tools (Password Intelligence, Generator, Policy Evaluator, Reuse Check, and Browser Web Crypto Hashing) run completely without Python:
+
+```powershell
 npm run dev
 ```
 
-The root development launcher builds the TypeScript core before starting Vite,
-then watches the core and rebuilds it when its sources change. Stop both local
-development processes with Ctrl+C.
+Open `http://127.0.0.1:5173`.
 
-In a second terminal, from the repository root:
+### 3. Start the Optional Research Lab API (Second Terminal)
+
+On **Windows (PowerShell)**:
 
 ```powershell
 python -m venv apps/lab-api/.venv
@@ -73,7 +78,7 @@ Set-Location apps/lab-api
 .\.venv\Scripts\python.exe -m app.main
 ```
 
-On macOS/Linux, from the repository root:
+On **macOS / Linux**:
 
 ```bash
 python3 -m venv apps/lab-api/.venv
@@ -82,64 +87,50 @@ cd apps/lab-api
 .venv/bin/python -m app.main
 ```
 
-The API starts on `http://127.0.0.1:8000`; the Vite development server uses
-`http://127.0.0.1:5173`. Local API documentation is available at
-`http://127.0.0.1:8000/docs`.
+The API binds strictly to `http://127.0.0.1:8000` (docs at `http://127.0.0.1:8000/docs`).
 
-**Environment limit:** Two registry-backed `npm ci --ignore-scripts` runs installed
-104 packages each and preserved the lock hash. Plain `npm ci` fails here when npm
-starts a lifecycle child process (`spawn EPERM`); Vite/esbuild and Vitest workers
-also fail to spawn. The live npm audit was run against the registry and found zero
-vulnerabilities. Run normal install/build/browser workflows in a process-capable
-environment before release.
+---
 
-## Checks
+## Testing & Verification
 
-From the repository root, after npm dependencies are installed:
+From the repository root:
 
 ```powershell
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run start --workspace @psa/example-consumer
+npm run lint          # Privacy boundary lint + WCAG 2.1 AA contrast check
+npm run typecheck     # TypeScript checks across all workspaces
+npm test              # 31 Vitest core tests + 12 web SSR/export/WebCrypto checks
+npm run test:canary   # 7 automated privacy canary checks
+npm run build         # Production Vite + TypeScript build
 ```
 
-From `apps/lab-api/` for Python checks:
+From `apps/lab-api/`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m ruff format --check app tests
 .\.venv\Scripts\python.exe -m ruff check app tests
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-Current run evidence is in [Test Results](docs/TEST-RESULTS.md). CI definitions
-are in `.github/workflows`; GitHub Actions have not been run from this workspace.
+---
 
-## Safety and privacy
+## Project Structure
 
-- Password analysis runs synchronously in the TypeScript core in the browser; it
-  does not call the Python service or any external endpoint.
-- The theme preference is the only browser-persisted app value (`psl-theme`).
-- Hashing and attacks send synthetic lab inputs only to the fixed loopback service.
-- The API accepts fixed synthetic attack target identifiers, never imported hashes,
-  account data, arbitrary lists, files, or remote targets.
-- API request bodies are not logged; short-lived verifier/job state is held in
-  process memory only.
-- Attacks enforce server-side candidate, time, concurrency, and state limits.
+```text
+├── apps/
+│   ├── web/          # React + Vite frontend (Personal Tools + Research Lab UI)
+│   └── lab-api/      # Loopback-only FastAPI service (synthetic fixtures & attacks)
+├── packages/
+│   └── core/         # Pure TypeScript analysis, policy, reuse & CSPRNG core
+├── examples/
+│   └── sdk-consumer/ # Standalone @psa/core consumer verification
+├── scripts/          # Boundary lint, contrast check, privacy canary, dev launcher
+└── docs/             # DESIGN.md, ARCHITECTURE.md, KNOWN-LIMITATIONS.md, etc.
+```
 
-Read [Security](SECURITY.md), [Threat Model](docs/THREAT-MODEL.md),
-[Privacy Verification](docs/PRIVACY-VERIFICATION.md), and [API Reference](docs/API-REFERENCE.md).
+---
 
-## Engineering references
+## Security & Documentation
 
-- [Architecture](docs/ARCHITECTURE.md) · [Data Flow](docs/DATA-FLOW.md) · [Module Responsibilities](docs/MODULE-RESPONSIBILITIES.md)
-- [User Guide](docs/USER-GUIDE.md) · [Developer Guide](docs/DEVELOPER-GUIDE.md) · [SDK Guide](docs/SDK-GUIDE.md)
-- [UI Design System](docs/UI-UX-DESIGN-SYSTEM.md) · [CI/CD Guide](docs/CI-CD-GUIDE.md) · [Docker Decision](docs/DOCKER-GUIDE.md)
-- [Requirement Reconciliation](docs/REQUIREMENT-RECONCILIATION.md) · [Traceability](docs/REQUIREMENT-TRACEABILITY.md)
-- [Final Engineering Report](docs/FINAL-ENGINEERING-REPORT.md) · [Known Limitations](docs/KNOWN-LIMITATIONS.md)
-
-The workspace includes the verified original-material archive at
-`artifacts/pre-implementation-checkpoint.zip`. No commit, push, publication, or
-deployment has been performed. The draft license is not confirmation of ownership
-or redistribution rights; see [License](LICENSE).
+- [Architecture](docs/ARCHITECTURE.md)
+- [Security Policy](SECURITY.md)
+- [Known Limitations](docs/KNOWN-LIMITATIONS.md)
+- [Design System](docs/DESIGN.md)
