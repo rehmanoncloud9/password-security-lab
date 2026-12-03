@@ -2,6 +2,7 @@ import {
   Activity,
   BookOpen,
   Crosshair,
+  Dices,
   FileText,
   FlaskConical,
   Gauge,
@@ -11,7 +12,6 @@ import {
   Repeat2,
   ScanSearch,
   ShieldCheck,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { PageId } from "./types.js";
@@ -19,100 +19,103 @@ import type { PageId } from "./types.js";
 export interface NavigationItem {
   readonly id: PageId;
   readonly label: string;
-  readonly group: "PERSONAL PASSWORD TOOLS" | "RESEARCH LAB";
+  readonly group: "PERSONAL TOOLS" | "RESEARCH LAB" | "DOCUMENTATION";
   readonly icon: LucideIcon;
   readonly description: string;
 }
 
 export const NAVIGATION: readonly NavigationItem[] = [
-  // Primary Personal Password Tools (Local Browser Process)
+  // Primary Personal Tools (100% Client-Side Browser Memory)
+  {
+    id: "analysis",
+    label: "Password Intelligence",
+    group: "PERSONAL TOOLS",
+    icon: ScanSearch,
+    description: "Analyze strength, entropy, patterns, and recommendations locally on-device",
+  },
   {
     id: "generator",
     label: "Password Generator",
-    group: "PERSONAL PASSWORD TOOLS",
-    icon: Sparkles,
-    description: "Generate cryptographically secure passwords and passphrases locally",
-  },
-  {
-    id: "analysis",
-    label: "Password Analysis",
-    group: "PERSONAL PASSWORD TOOLS",
-    icon: ScanSearch,
-    description: "Pattern-aware local strength analysis in browser memory",
+    group: "PERSONAL TOOLS",
+    icon: Dices,
+    description: "Generate cryptographically secure passwords and EFF passphrases",
   },
   {
     id: "policy",
-    label: "Policy Checker",
-    group: "PERSONAL PASSWORD TOOLS",
+    label: "Policy Evaluator",
+    group: "PERSONAL TOOLS",
     icon: ShieldCheck,
-    description: "NIST SP 800-63B-4 and custom service policy compliance",
+    description: "Evaluate NIST SP 800-63B-4 and custom organizational password policies",
   },
   {
     id: "reuse",
-    label: "Reuse Laboratory",
-    group: "PERSONAL PASSWORD TOOLS",
+    label: "Session Reuse Check",
+    group: "PERSONAL TOOLS",
     icon: Repeat2,
-    description: "Compare multiple candidate passwords locally for similarity",
+    description: "In-memory similarity and duplicate checking for the current session",
   },
-
-  // Separate Research Lab (Loopback API & Synthetic Experiments)
   {
     id: "hashing",
     label: "Hashing Laboratory",
-    group: "RESEARCH LAB",
+    group: "PERSONAL TOOLS",
     icon: KeyRound,
-    description: "Synthetic-only hash generation and verification demonstrations",
+    description: "Browser Web Crypto (SHA-256, PBKDF2) and Python Lab (bcrypt, Argon2id)",
   },
+
+  // Separate Research Lab (Synthetic Data Only · Loopback Python API)
   {
     id: "attack",
     label: "Attack Simulator",
     group: "RESEARCH LAB",
     icon: Crosshair,
-    description: "Bounded synthetic guessing experiments against fixed targets",
+    description: "Bounded synthetic guessing demonstrations against fixed internal targets",
   },
   {
     id: "benchmarks",
     label: "Benchmarks",
     group: "RESEARCH LAB",
     icon: Gauge,
-    description: "Measure local cryptographic latency and throughput",
+    description: "Measure local cryptographic latency, IQR, and hardware metadata",
   },
   {
     id: "reports",
-    label: "Results & Reports",
+    label: "Reports & Exports",
     group: "RESEARCH LAB",
     icon: FileText,
-    description: "Current-session secret-free experiment data and exports",
+    description: "Secret-free JSON and CSV session reports and comparisons",
   },
+
+  // Documentation, Privacy & Architecture
   {
     id: "overview",
-    label: "Overview",
-    group: "RESEARCH LAB",
+    label: "Workbench Overview",
+    group: "DOCUMENTATION",
     icon: LayoutDashboard,
-    description: "Lab status and system resource readings",
+    description: "Environment status, privacy boundary summary, and quick actions",
   },
   {
     id: "topology",
-    label: "Lab Topology",
-    group: "RESEARCH LAB",
+    label: "Architecture & Privacy",
+    group: "DOCUMENTATION",
     icon: Network,
-    description: "Trust boundaries and dual-domain architecture diagram",
+    description: "Dual-domain trust boundaries and data-flow guarantees",
   },
   {
     id: "learning",
-    label: "Learning Center",
-    group: "RESEARCH LAB",
+    label: "Engineering Guides",
+    group: "DOCUMENTATION",
     icon: BookOpen,
-    description: "Educational security experiments and methodology guides",
+    description: "NIST SP 800-63B-4, OWASP 2026 KDF guidance, and limitations",
   },
 ];
 
 export const TOP_NAVIGATION: readonly { readonly label: string; readonly page: PageId }[] = [
-  { label: "Generate", page: "generator" },
-  { label: "Analyze", page: "analysis" },
-  { label: "Policy", page: "policy" },
-  { label: "Reuse", page: "reuse" },
-  { label: "Research Lab", page: "hashing" },
+  { label: "Intelligence", page: "analysis" },
+  { label: "Generator", page: "generator" },
+  { label: "Hashing Lab", page: "hashing" },
+  { label: "Attack Sim", page: "attack" },
+  { label: "Benchmarks", page: "benchmarks" },
+  { label: "Reports", page: "reports" },
 ];
 
 export const OPERATION_ICON = Activity;

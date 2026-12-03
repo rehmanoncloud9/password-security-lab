@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { PolicyId } from "@psa/core";
 import { AppShell } from "./components/AppShell.js";
 import { BottomPanels, OperationsRail } from "./components/OperationalPanels.js";
+import { SettingsModal } from "./components/SettingsModal.js";
 const AnalysisPage = lazy(async () => ({ default: (await import("./features/AnalysisLaboratory.js")).AnalysisPage }));
 const GeneratorPage = lazy(async () => ({ default: (await import("./features/AnalysisLaboratory.js")).GeneratorPage }));
 const PolicyPage = lazy(async () => ({ default: (await import("./features/AnalysisLaboratory.js")).PolicyPage }));
@@ -80,8 +81,14 @@ type HashOptions = {
 };
 
 export function App() {
-  const [page, setPage] = useState<PageId>("generator");
+  const [page, setPage] = useState<PageId>("analysis");
   const [theme, setTheme] = useState<Theme>(readThemePreference);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
   const [api, setApi] = useState<ApiHealth | null>(null);
   const [apiError, setApiError] = useState("");
   const [password, setPassword] = useState("");
@@ -378,7 +385,23 @@ export function App() {
       case "topology":
         return <TopologyPage api={api} job={job} results={results} onNavigate={navigate} />;
       case "analysis":
-        return <AnalysisPage password={password} onPasswordChange={setPassword} visible={analysisVisible} onToggleVisible={() => setAnalysisVisible((value) => !value)} onClear={() => { setPassword(""); setAnalysisVisible(false); }} />;
+        return (
+          <AnalysisPage
+            password={password}
+            onPasswordChange={setPassword}
+            visible={analysisVisible}
+            onToggleVisible={() => setAnalysisVisible((value) => !value)}
+            onClear={() => {
+              setPassword("");
+              setAnalysisVisible(false);
+            }}
+            policyId={policyId}
+            onPolicyChange={setPolicyId}
+            onNavigate={navigate}
+            onEvent={addEvent}
+            onSafeResult={addSafeResult}
+          />
+        );
       case "policy":
         return <PolicyPage password={password} onPasswordChange={setPassword} policyId={policyId} onPolicyChange={setPolicyId} onEvent={addEvent} onSafeResult={addSafeResult} />;
       case "reuse":
@@ -386,7 +409,7 @@ export function App() {
       case "generator":
         return <GeneratorPage onEvent={addEvent} onSafeResult={addSafeResult} onSendToAnalysis={(val) => { setPassword(val); navigate("analysis"); }} />;
       case "hashing":
-        return <HashingPage apiAvailable={Boolean(api)} hasActiveJob={Boolean(job && ["queued", "running"].includes(job.state))} hashes={hashes} operationError={labError} onCreateHash={createHash} onVerify={verifyHash} onClear={clearLab} />;
+        return <HashingPage apiAvailable={Boolean(api)} hasActiveJob={Boolean(job && ["queued", "running"].includes(job.state))} hashes={hashes} operationError={labError} onCreateHash={createHash} onVerify={verifyHash} onClear={clearLab} onEvent={addEvent} onSafeResult={addSafeResult} />;
       case "attack":
         return <AttackPage apiAvailable={Boolean(api)} job={job} operationError={labError} onStart={startAttack} onCancel={cancelAttack} />;
       case "benchmarks":
@@ -398,18 +421,41 @@ export function App() {
     }
   })();
 
-  return <AppShell
-    page={page}
-    onNavigate={navigate}
-    theme={theme}
-    onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")}
-    api={api}
-    apiError={apiError}
-    rightPanel={<OperationsRail api={api} apiError={apiError} job={job} onNavigate={navigate} />}
-    bottomPanels={<BottomPanels api={api} apiError={apiError} job={job} events={events} onClearEvents={clearEvents} onNavigate={navigate} onRunBenchmark={() => void runQuickBenchmark()} />}
-  >
-    <Suspense fallback={<div className="loading-state" role="status">Loading laboratory module…</div>}>
-      {pageContent}
-    </Suspense>
-  </AppShell>;
+  return (
+    <>
+      <AppShell
+        page={page}
+        onNavigate={navigate}
+        theme={theme}
+        onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")}
+        reducedMotion={reducedMotion}
+        onOpenSettings={() => setSettingsOpen(true)}
+        api={api}
+        apiError={apiError}
+        rightPanel={<OperationsRail api={api} apiError={apiError} job={job} onNavigate={navigate} />}
+        bottomPanels={<BottomPanels api={api} apiError={apiError} job={job} events={events} onClearEvents={clearEvents} onNavigate={navigate} onRunBenchmark={() => void runQuickBenchmark()} />}
+      >
+        <Suspense fallback={<div className="loading-state" role="status">Loading laboratory module…</div>}>
+          {pageContent}
+        </Suspense>
+      </AppShell>
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")}
+        reducedMotion={reducedMotion}
+        onToggleReducedMotion={() => setReducedMotion((current) => !current)}
+        policyId={policyId}
+        onPolicyChange={setPolicyId}
+        onClearSession={() => {
+          setPassword("");
+          setAnalysisVisible(false);
+          setResults([]);
+          setEvents([]);
+        }}
+        sessionCount={results.length}
+      />
+    </>
+  );
 }
