@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Ban, Crosshair, Info, Play, ShieldCheck, Square } from "lucide-react";
 import { PageHeading } from "../components/PageHeading.js";
+import { AttackArenaVisual } from "../components/LabScenes.js";
 import type { AttackExperiment, AttackJob, LabAlgorithm } from "../app/types.js";
 
 const STRATEGY_DETAILS: Record<AttackExperiment, { label: string; candidates: number; explanation: string }> = {
@@ -92,7 +93,24 @@ export function AttackPage({
   }
 
   return <>
-    <PageHeading eyebrow="SYNTHETIC TARGETS · SERVER-ENFORCED LIMITS" title="Attack Simulator" description="Run real candidate checks against target verifiers generated inside the local laboratory. No external hashes, account data, network targets, or uploaded wordlists are accepted." />
+    <PageHeading eyebrow="RESEARCH LAB · SYNTHETIC TARGETS ONLY" title="Attack Simulator" description="Run bounded candidate checks against fixed internal synthetic targets. No external hashes, real user passwords, breach dumps, or network targets are accepted." />
+    <div className="research-banner" role="note">
+      <AlertTriangle size={16} aria-hidden="true" />
+      <div>
+        <strong>Controlled Synthetic Simulation Only.</strong> This module cannot crack arbitrary hashes or target real accounts. Server-side limits (max 10s, 10,000 candidates, 1 concurrent job) are enforced independently by the Python API.
+      </div>
+    </div>
+    <AttackArenaVisual
+      experiment={experiment}
+      algorithm={algorithm}
+      targetLabel={targetOptions.find((item) => item.id === targetId)?.label ?? targetId}
+      searchSpace={searchSpace}
+      job={job}
+      onSelectScenario={(scenario) => {
+        changeExperiment(scenario.experiment);
+        setAlgorithm(scenario.algorithm);
+      }}
+    />
     <div className="feature-stack">
       <section className="work-card">
         <div className="card-title-row"><div><span className="eyebrow">EXPERIMENT DESIGN</span><h2>Configure a bounded run</h2></div><span className="limit-chip">Maximum 10 s · 10,000 attempts · 1 active job</span></div>
@@ -119,7 +137,7 @@ export function AttackPage({
         <div className="card-title-row"><div><span className="eyebrow">SERVER JOB STATE</span><h2>Experiment result</h2></div>{active && <button type="button" className="danger-button" onClick={() => void onCancel()}><Square size={14} />Cancel experiment</button>}</div>
         {job ? <div className="attack-result" aria-live="polite">
           <div className={`attack-result-state state-${job.state}`}><span className="large-state-dot" /><div><strong>{stateMessage(job.state)}</strong><small>{job.stopReason ? `Stop reason: ${job.stopReason.replaceAll("_", " ")}` : "The job is still running."}</small></div></div>
-          <div className="attack-metrics"><div><span>Candidates actually checked</span><strong>{job.attempts.toLocaleString()}</strong></div><div><span>Experiment elapsed</span><strong>{job.elapsedMs.toFixed(2)} ms</strong></div><div><span>Verifier-check time</span><strong>{job.candidateElapsedMs.toFixed(3)} ms</strong></div><div><span>Measured throughput</span><strong>{job.candidateThroughputPerSecond.toLocaleString()} / s</strong></div><div><span>Search space</span><strong>{job.searchSpace?.toLocaleString() ?? "Unavailable"}</strong></div><div><span>Hash method</span><strong>{job.algorithm}</strong></div></div>
+          <div className="attack-metrics tabular"><div><span>Candidates actually checked</span><strong>{job.attempts.toLocaleString()}</strong></div><div><span>Experiment elapsed</span><strong>{job.elapsedMs.toFixed(2)} ms</strong></div><div><span>Verifier-check time</span><strong>{job.candidateElapsedMs.toFixed(3)} ms</strong></div><div><span>Measured throughput</span><strong>{job.candidateThroughputPerSecond.toLocaleString()} / s</strong></div><div><span>Search space</span><strong>{job.searchSpace?.toLocaleString() ?? "Unavailable"}</strong></div><div><span>Hash method</span><strong>{job.algorithm}</strong></div></div>
           <div className="progress-caption"><span>Actual attempts</span><span>{job.searchSpace ? `${Math.min(100, job.attempts / job.searchSpace * 100).toFixed(1)}% of bounded candidates checked` : "Total candidate count unavailable"}</span></div>
           <div className="actual-progress" role="meter" aria-label="Actual candidate checks completed" aria-valuemin={0} aria-valuemax={Math.max(1, job.searchSpace ?? job.attempts)} aria-valuenow={job.attempts}><span style={{ width: `${Math.min(100, job.searchSpace ? job.attempts / job.searchSpace * 100 : 0)}%` }} /></div>
           <p className="result-foot">{job.targetRecovered ? "A candidate actually matched the internally generated verifier." : "Candidate text is never returned by the API. An inconclusive outcome is not an uncrackable result."}</p>

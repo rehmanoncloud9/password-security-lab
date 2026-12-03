@@ -3,10 +3,7 @@ import {
   Activity,
   ArrowRight,
   BookOpen,
-  Check,
-  CheckCircle2,
   CircleCheck,
-  CircleDot,
   CircleX,
   Cpu,
   Crosshair,
@@ -15,16 +12,12 @@ import {
   Gauge,
   HardDrive,
   KeyRound,
-  Layers,
   Lock,
   Network,
-  Play,
   Repeat2,
+  Dices,
   ScanSearch,
-  Shield,
-  ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Terminal,
   Workflow,
 } from "lucide-react";
@@ -39,181 +32,160 @@ interface PageProps {
   readonly onNavigate: (page: PageId) => void;
 }
 
-export function OverviewPage({ api, job, results, onNavigate }: PageProps) {
-  const [tasks, setTasks] = useState({
-    generated: true,
-    hashing: false,
-    attack: false,
-  });
+const OVERVIEW_MODULES: readonly {
+  id: PageId;
+  title: string;
+  domain: "Personal Tools · On-Device" | "Research Lab · Synthetic";
+  summary: string;
+  preview: string;
+  icon: typeof ScanSearch;
+}[] = [
+  {
+    id: "analysis",
+    title: "Password Intelligence",
+    domain: "Personal Tools · On-Device",
+    summary: "Real-time entropy, pattern diagnostics, and Security Guardian.",
+    preview: "Evaluates real passwords in browser memory using @psa/core and zxcvbn without network transmission.",
+    icon: ScanSearch,
+  },
+  {
+    id: "generator",
+    title: "Password Foundry",
+    domain: "Personal Tools · On-Device",
+    summary: "Unbiased CSPRNG passwords & EFF Diceware passphrases.",
+    preview: "Uses Web Crypto rejection sampling over configurable character pools or the 7,776-entry EFF wordlist.",
+    icon: Dices,
+  },
+  {
+    id: "hashing",
+    title: "Hashing Laboratory",
+    domain: "Personal Tools · On-Device",
+    summary: "Browser Web Crypto (SHA-256, PBKDF2) & Python KDFs.",
+    preview: "Run PBKDF2-SHA256 locally in-browser or test Argon2id & bcrypt against synthetic fixtures.",
+    icon: KeyRound,
+  },
+  {
+    id: "attack",
+    title: "Attack Simulator",
+    domain: "Research Lab · Synthetic",
+    summary: "Bounded synthetic guessing against fixed internal targets.",
+    preview: "Demonstrates dictionary, brute-force, and mutation limits with server-enforced caps (10k / 10s).",
+    icon: Crosshair,
+  },
+];
 
-  const toggleTask = (key: keyof typeof tasks) => {
-    setTasks((current) => ({ ...current, [key]: !current[key] }));
-  };
-
-  const sampleRecentExperiments = [
-    {
-      id: "exp-1",
-      title: "Argon2id Parameter Benchmark",
-      description: "Compare memory and time cost configurations.",
-      status: "Completed",
-      timestamp: "Today, 6:14 PM",
-      icon: FlaskConical,
-    },
-    {
-      id: "exp-2",
-      title: "Password Strength Analysis",
-      description: "Analyzed synthetic patterns and entropy.",
-      status: "Completed",
-      timestamp: "Today, 4:02 PM",
-      icon: ScanSearch,
-    },
-    {
-      id: "exp-3",
-      title: "Dictionary Attack (Synthetic)",
-      description: "Hybrid dictionary + mutation strategy.",
-      status: "Cancelled",
-      timestamp: "Yesterday, 10:28 PM",
-      icon: Crosshair,
-    },
-  ];
+export function OverviewPage({ api, results, onNavigate }: PageProps) {
+  const [hoveredModule, setHoveredModule] = useState<PageId>("analysis");
+  const activePreview =
+    OVERVIEW_MODULES.find((m) => m.id === hoveredModule) ?? OVERVIEW_MODULES[0]!;
 
   return (
     <div className="home-dashboard">
-      {/* 1. Sleek Cosmic Hero Banner matching Reference 1 */}
-      <section className="dashboard-hero-banner" role="region" aria-label="Laboratory introduction">
-        <div className="hero-content">
+      {/* 1. Command Center Hero with Dimensional Secure Core */}
+      <section className="command-center-hero" role="region" aria-label="Security Command Center">
+        <div className="command-hero-copy">
+          <div className="command-domain-pills">
+            <span className="domain-pill domain-personal">Personal Tools · On-Device</span>
+            <span className="domain-pill domain-research">Research Lab · Synthetic</span>
+          </div>
           <h1>
-            A complete <em>laboratory</em> for password security.
+            Password Security <em>Workbench</em>
           </h1>
           <p>
-            Generate, analyze and research passwords using industry-standard security principles.
+            A privacy-first security engineering environment. Analyze real passwords entirely in browser memory, or run bounded cryptographic experiments against synthetic targets.
           </p>
           <div className="hero-cta-row">
             <button
               type="button"
-              className="hero-primary-btn"
-              onClick={() => onNavigate("generator")}
+              className="primary-button"
+              onClick={() => onNavigate("analysis")}
             >
-              Generate Password <ArrowRight size={15} />
+              Open Password Intelligence <ArrowRight size={15} />
             </button>
             <button
               type="button"
-              className="hero-secondary-btn"
-              onClick={() => onNavigate("attack")}
+              className="secondary-button"
+              onClick={() => onNavigate("topology")}
             >
-              Run Experiment
+              Inspect Privacy Boundaries
             </button>
           </div>
         </div>
-        <svg className="hero-cosmic-arc" viewBox="0 0 1000 320" fill="none" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="arcGlow" x1="0" y1="320" x2="1000" y2="40" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0" />
-              <stop offset="35%" stopColor="#38bdf8" stopOpacity="0.75" />
-              <stop offset="70%" stopColor="#60a5fa" stopOpacity="0.9" />
-              <stop offset="100%" stopColor="#bfdbfe" stopOpacity="0.25" />
-            </linearGradient>
-            <filter id="arcBlur" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="8" />
-            </filter>
-          </defs>
-          <path d="M 0 340 Q 520 180 1000 50" stroke="#38bdf8" strokeWidth="8" filter="url(#arcBlur)" opacity="0.65" />
-          <path d="M 0 340 Q 520 180 1000 50" stroke="url(#arcGlow)" strokeWidth="2.5" />
-        </svg>
+
+        {/* Precision-Engineered Secure Core Aperture */}
+        <div className="command-core-visual" aria-hidden="true">
+          <svg viewBox="0 0 240 240" className="command-core-svg">
+            <defs>
+              <radialGradient id="coreHalo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="var(--blue-action)" stopOpacity="0.32" />
+                <stop offset="70%" stopColor="var(--cyan)" stopOpacity="0.08" />
+                <stop offset="100%" stopColor="var(--cyan)" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="120" cy="120" r="106" fill="url(#coreHalo)" />
+            <circle cx="120" cy="120" r="88" fill="none" stroke="var(--border-strong)" strokeDasharray="4 6" />
+            <circle cx="120" cy="120" r="68" fill="none" stroke="var(--blue-action)" strokeOpacity="0.45" strokeWidth="1.5" />
+            <circle cx="120" cy="120" r="46" fill="var(--surface-blue)" stroke="var(--cyan)" strokeWidth="1.75" />
+            <path d="M120 96 L138 104 V119 C138 131, 129 140, 120 144 C111 140, 102 131, 102 119 V104 Z" fill="var(--blue-action)" fillOpacity="0.22" stroke="var(--blue-action)" strokeWidth="1.75" />
+            <circle cx="120" cy="118" r="4.5" fill="var(--cyan)" />
+          </svg>
+        </div>
       </section>
 
-      {/* 2. Quick Launch Cards Row */}
-      <section className="quick-launch-grid" aria-label="Primary tools">
-        <button
-          type="button"
-          className="quick-card quick-card-generate"
-          onClick={() => onNavigate("generator")}
-        >
-          <div className="quick-card-icon">
-            <Sparkles size={18} />
-          </div>
-          <div className="quick-card-info">
-            <div className="quick-card-title-row">
-              <h3>Generate</h3>
-              <ArrowRight size={14} className="card-arrow" />
-            </div>
-            <p>Create strong passwords and passphrases.</p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="quick-card quick-card-analyze"
-          onClick={() => onNavigate("analysis")}
-        >
-          <div className="quick-card-icon">
-            <ScanSearch size={18} />
-          </div>
-          <div className="quick-card-info">
-            <div className="quick-card-title-row">
-              <h3>Analyze</h3>
-              <ArrowRight size={14} className="card-arrow" />
-            </div>
-            <p>Measure strength and identify weaknesses.</p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="quick-card quick-card-policy"
-          onClick={() => onNavigate("policy")}
-        >
-          <div className="quick-card-icon">
-            <ShieldCheck size={18} />
-          </div>
-          <div className="quick-card-info">
-            <div className="quick-card-title-row">
-              <h3>Policy</h3>
-              <ArrowRight size={14} className="card-arrow" />
-            </div>
-            <p>Validate against modern security standards.</p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="quick-card quick-card-reuse"
-          onClick={() => onNavigate("reuse")}
-        >
-          <div className="quick-card-icon">
-            <Repeat2 size={18} />
-          </div>
-          <div className="quick-card-info">
-            <div className="quick-card-title-row">
-              <h3>Reuse</h3>
-              <ArrowRight size={14} className="card-arrow" />
-            </div>
-            <p>Detect reused or similar passwords.</p>
-          </div>
-        </button>
+      {/* 2. Interactive Module Grid + Live Hover Preview */}
+      <section className="quick-launch-grid" aria-label="Primary workbench environments">
+        {OVERVIEW_MODULES.map((mod) => {
+          const Icon = mod.icon;
+          return (
+            <button
+              key={mod.id}
+              type="button"
+              className={`quick-card ${hoveredModule === mod.id ? "is-hovered" : ""}`}
+              onMouseEnter={() => setHoveredModule(mod.id)}
+              onFocus={() => setHoveredModule(mod.id)}
+              onClick={() => onNavigate(mod.id)}
+            >
+              <div className="quick-card-icon">
+                <Icon size={18} />
+              </div>
+              <div className="quick-card-info">
+                <div className="quick-card-title-row">
+                  <h3>{mod.title}</h3>
+                  <ArrowRight size={14} className="card-arrow" />
+                </div>
+                <p>{mod.summary}</p>
+              </div>
+            </button>
+          );
+        })}
       </section>
 
-      {/* 3. Main Two-Column Lower Grid */}
+      <div className="module-preview-strip" role="status" aria-live="polite">
+        <span className="preview-domain-tag">{activePreview.domain}</span>
+        <strong>{activePreview.title}:</strong>
+        <span>{activePreview.preview}</span>
+      </div>
+
+      {/* 3. Lower Grid: Real Session Activity (only when available) + Honest Environment Status */}
       <div className="dashboard-split-grid">
-        {/* Left Column: Recent Experiments */}
         <section className="work-card recent-experiments-card">
           <div className="card-title-row">
             <div>
-              <h2>Recent Experiments</h2>
-              <span className="card-subtitle">Your latest analyses and lab experiments.</span>
+              <h2>Current Session Activity</h2>
+              <span className="card-subtitle">Secret-free summaries recorded in this browser tab.</span>
             </div>
             <button
               type="button"
               className="subtle-link"
               onClick={() => onNavigate("reports")}
             >
-              View all <ArrowRight size={13} />
+              Briefing Studio <ArrowRight size={13} />
             </button>
           </div>
 
-          <div className="experiments-list">
-            {results.length > 0 ? (
-              results.slice(0, 4).map((item) => {
+          {results.length > 0 ? (
+            <div className="experiments-list">
+              {results.slice(0, 5).map((item) => {
                 const Icon =
                   item.category === "attack"
                     ? Crosshair
@@ -221,7 +193,9 @@ export function OverviewPage({ api, job, results, onNavigate }: PageProps) {
                       ? KeyRound
                       : item.category === "benchmark"
                         ? Gauge
-                        : FlaskConical;
+                        : item.category === "reuse"
+                          ? Repeat2
+                          : FlaskConical;
                 return (
                   <div className="experiment-row" key={item.id}>
                     <div className="experiment-icon-box">
@@ -232,167 +206,192 @@ export function OverviewPage({ api, job, results, onNavigate }: PageProps) {
                       <small>{item.outcome}</small>
                     </div>
                     <div className="experiment-badge-col">
-                      <span className="status-tag tag-completed">Completed</span>
+                      <span className="status-tag tag-completed">{item.category}</span>
                       <time dateTime={item.time}>
                         {new Date(item.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </time>
                     </div>
                   </div>
                 );
-              })
-            ) : (
-              sampleRecentExperiments.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div className="experiment-row" key={item.id}>
-                    <div className="experiment-icon-box">
-                      <Icon size={16} />
-                    </div>
-                    <div className="experiment-main">
-                      <strong>{item.title}</strong>
-                      <small>{item.description}</small>
-                    </div>
-                    <div className="experiment-badge-col">
-                      <span
-                        className={`status-tag ${item.status === "Completed" ? "tag-completed" : "tag-cancelled"}`}
-                      >
-                        {item.status}
-                      </span>
-                      <span>{item.timestamp}</span>
-                      <button type="button" className="row-more-btn" aria-label="More options">···</button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          ) : (
+            <div className="empty-state compact-empty">
+              <ShieldCheck size={22} />
+              <strong>No operations recorded in this session yet.</strong>
+              <p>
+                Run an analysis, generate a password, or start a synthetic experiment—summaries appear here without storing secrets.
+              </p>
+            </div>
+          )}
         </section>
 
-        {/* Right Column: Unified Lab Environment & Next Up Card matching Reference 1 */}
-        <div className="dashboard-right-stack">
-          <section className="work-card environment-summary-card">
-            <div className="card-title-row">
-              <div>
-                <h2>Lab Environment</h2>
-                <span className="card-subtitle">Local, isolated and privacy-first.</span>
-              </div>
-              <button
-                type="button"
-                className="icon-link-btn"
-                onClick={() => onNavigate("topology")}
-                title="Inspect topology"
-                aria-label="Inspect topology"
-              >
-                <ExternalLink size={14} />
-              </button>
+        <section className="work-card environment-summary-card">
+          <div className="card-title-row">
+            <div>
+              <h2>Environment &amp; Trust Status</h2>
+              <span className="card-subtitle">Live browser &amp; optional Python Research Lab status.</span>
             </div>
+            <button
+              type="button"
+              className="icon-link-btn"
+              onClick={() => onNavigate("topology")}
+              title="Inspect Privacy Observatory"
+              aria-label="Inspect Privacy Observatory"
+            >
+              <ExternalLink size={14} />
+            </button>
+          </div>
 
-            <div className="env-tiles-row">
-              <div className="env-tile">
-                <span className={`status-indicator-dot ${api ? "is-online" : "is-offline"}`} />
-                <div className="env-tile-data">
-                  <strong>Local</strong>
-                  <small>{api ? "Online" : "Offline"}</small>
-                </div>
-              </div>
-
-              <div className="env-tile">
-                <Cpu size={14} className="env-icon" />
-                <div className="env-tile-data">
-                  <strong>CPU</strong>
-                  <small>{api ? `${api.cpuPercent.toFixed(1)}%` : "4 cores"}</small>
-                </div>
-              </div>
-
-              <div className="env-tile">
-                <HardDrive size={14} className="env-icon" />
-                <div className="env-tile-data">
-                  <strong>Memory</strong>
-                  <small>{api ? formatBytes(api.processMemoryBytes) : "8.0 GB"}</small>
-                </div>
-              </div>
-
-              <div className="env-tile">
-                <Workflow size={14} className="env-icon" />
-                <div className="env-tile-data">
-                  <strong>Workers</strong>
-                  <small>{api ? `${api.activeExperiments}/2` : "2/2"}</small>
-                </div>
+          <div className="env-tiles-row">
+            <div className="env-tile">
+              <span className="status-indicator-dot is-online" />
+              <div className="env-tile-data">
+                <strong>Personal Tools</strong>
+                <small>On-Device Ready</small>
               </div>
             </div>
 
-            <div className="env-card-divider" />
-
-            {/* Next Up Checklist inside Lab Environment Card */}
-            <div className="next-up-header">
-              <CircleCheck size={16} className="next-up-icon" />
-              <div>
-                <h2>Next Up</h2>
-                <span className="card-subtitle">Suggested tasks to explore the laboratory.</span>
+            <div className="env-tile">
+              <span className={`status-indicator-dot ${api ? "is-online" : "is-offline"}`} />
+              <div className="env-tile-data">
+                <strong>Research API</strong>
+                <small>{api ? "127.0.0.1 Online" : "Offline"}</small>
               </div>
             </div>
 
-            <ul className="next-up-checklist">
-              <li className={tasks.generated ? "is-checked" : ""}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={tasks.generated}
-                    onChange={() => toggleTask("generated")}
-                  />
-                  <span>Generate a 20+ character password</span>
-                </label>
-              </li>
-              <li className={tasks.hashing ? "is-checked" : ""}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={tasks.hashing}
-                    onChange={() => toggleTask("hashing")}
-                  />
-                  <span>Run a hash comparison (PBKDF2 vs Argon2id)</span>
-                </label>
-              </li>
-              <li className={tasks.attack ? "is-checked" : ""}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={tasks.attack}
-                    onChange={() => toggleTask("attack")}
-                  />
-                  <span>Try a basic attack simulation on a synthetic password</span>
-                </label>
-              </li>
-            </ul>
-          </section>
-        </div>
+            <div className="env-tile">
+              <Cpu size={14} className="env-icon" />
+              <div className="env-tile-data">
+                <strong>Host CPU</strong>
+                <small className="tabular">{api ? `${api.cpuPercent.toFixed(1)}%` : "Unavailable"}</small>
+              </div>
+            </div>
+
+            <div className="env-tile">
+              <HardDrive size={14} className="env-icon" />
+              <div className="env-tile-data">
+                <strong>API Memory</strong>
+                <small className="tabular">{api ? formatBytes(api.processMemoryBytes) : "Unavailable"}</small>
+              </div>
+            </div>
+          </div>
+
+          <div className="privacy-callout">
+            <Lock size={15} aria-hidden="true" />
+            <p>
+              Personal passwords never cross into the Python Research Lab. Only synthetic fixture IDs and bounded experiment parameters use loopback HTTP.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Privacy Observatory (TopologyPage)                                         */
+/* -------------------------------------------------------------------------- */
+
+type ArchitectureNodeId = "ui" | "core" | "webcrypto" | "api" | "worker";
+
+interface ArchitectureNodeDetail {
+  readonly id: ArchitectureNodeId;
+  readonly label: string;
+  readonly domain: "Personal Tools (Browser)" | "Research Lab (127.0.0.1:8000)";
+  readonly responsibility: string;
+  readonly dataProcessed: string;
+  readonly location: string;
+  readonly network: string;
+  readonly restrictions: string;
+}
+
+const ARCH_DETAILS: Record<ArchitectureNodeId, ArchitectureNodeDetail> = {
+  ui: {
+    id: "ui",
+    label: "React Workbench UI",
+    domain: "Personal Tools (Browser)",
+    responsibility: "Renders interactive environments, forms, and visual storytelling from in-memory state.",
+    dataProcessed: "Session inputs, non-secret analysis summaries, and UI preferences (`psl-theme` only).",
+    location: "Local browser tab (React state memory).",
+    network: "Zero external telemetry. Communicates only with 127.0.0.1:8000 for Research Lab actions.",
+    restrictions: "Never persists plaintext passwords to disk or persistent browser state.",
+  },
+  core: {
+    id: "core",
+    label: "@psa/core TypeScript Engine",
+    domain: "Personal Tools (Browser)",
+    responsibility: "Guessability estimation (zxcvbn), NIST SP 800-63B-4 policy evaluation, reuse heuristics, and CSPRNG generation.",
+    dataProcessed: "User-entered passwords and session reuse candidates.",
+    location: "100% client-side JavaScript execution.",
+    network: "Zero network calls.",
+    restrictions: "All outputs are heuristic estimates or bounded policy checks—never transmitted.",
+  },
+  webcrypto: {
+    id: "webcrypto",
+    label: "Browser Web Crypto API",
+    domain: "Personal Tools (Browser)",
+    responsibility: "On-device SHA-256 and PBKDF2-HMAC-SHA256 derivation, timing, and CSPRNG entropy.",
+    dataProcessed: "Local test strings and cryptographic salts.",
+    location: "Native browser SubtleCrypto / getRandomValues.",
+    network: "Zero network calls.",
+    restrictions: "Works completely offline even when the Python Research Lab service is stopped.",
+  },
+  api: {
+    id: "api",
+    label: "Python FastAPI Service",
+    domain: "Research Lab (127.0.0.1:8000)",
+    responsibility: "Serves synthetic fixtures, Argon2id/bcrypt hashing, benchmarks, and bounded attack jobs.",
+    dataProcessed: "Fixed internal synthetic fixture IDs and algorithm parameters only.",
+    location: "Local loopback process (127.0.0.1:8000).",
+    network: "Loopback only; rejects non-synthetic free-form password inputs with HTTP 422.",
+    restrictions: "No external targets, no breach corpora, no arbitrary hash cracking.",
+  },
+  worker: {
+    id: "worker",
+    label: "Synthetic Experiment Worker",
+    domain: "Research Lab (127.0.0.1:8000)",
+    responsibility: "Executes bounded dictionary/brute-force/mutation demonstrations against internal synthetic verifiers.",
+    dataProcessed: "Internal synthetic target IDs and bounded candidate counters.",
+    location: "Single in-process job slot inside Python API.",
+    network: "None.",
+    restrictions: "Server-enforced caps: max 10 seconds, max 10,000 attempts, 1 active experiment.",
+  },
+};
 
 function TopologyNode({
   icon,
   label,
   detail,
   status,
+  selected,
+  onSelect,
 }: {
-  readonly icon: "ui" | "core" | "api" | "worker";
+  readonly icon: ArchitectureNodeId;
   readonly label: string;
   readonly detail: string;
   readonly status: "online" | "offline" | "idle" | "active";
+  readonly selected: boolean;
+  readonly onSelect: () => void;
 }) {
   const Icon =
     icon === "ui"
       ? ScanSearch
       : icon === "core"
         ? ShieldCheck
-        : icon === "api"
-          ? Terminal
-          : Workflow;
+        : icon === "webcrypto"
+          ? KeyRound
+          : icon === "api"
+            ? Terminal
+            : Workflow;
   const isAvailable = status !== "offline";
   return (
-    <div className="topology-node">
+    <button
+      type="button"
+      className={`topology-node topology-node-btn ${selected ? "is-selected" : ""}`}
+      onClick={onSelect}
+      aria-pressed={selected}
+    >
       <span className={`topology-node-icon node-${icon}`}>
         <Icon size={20} />
       </span>
@@ -409,69 +408,94 @@ function TopologyNode({
       ) : (
         <CircleX size={15} className="topology-check" />
       )}
-    </div>
+    </button>
   );
 }
 
 export function TopologyPage({ api, job }: PageProps) {
+  const [selectedNode, setSelectedNode] = useState<ArchitectureNodeId>("core");
+  const activeDetail = ARCH_DETAILS[selectedNode];
   const workerStatus = !api
     ? "offline"
     : job && ["queued", "running"].includes(job.state)
       ? "active"
       : "idle";
+
   return (
     <>
       <PageHeading
-        eyebrow="ARCHITECTURE · TRUST BOUNDARIES"
-        title="Lab Topology"
-        description="The diagram describes the implemented local application. Availability badges reflect the browser page and the live API health response."
+        eyebrow="PRIVACY OBSERVATORY · TRUST BOUNDARIES"
+        title="Architecture & Privacy"
+        description="Interactive data-flow map of the implemented application. Select any component to inspect what data it processes and where execution occurs."
       />
       <section className="work-card topology-work-card">
         <div className="card-title-row">
           <div>
-            <span className="eyebrow">LOCAL ARCHITECTURE</span>
-            <h2>Browser and loopback lab</h2>
+            <span className="eyebrow">INTERACTIVE DATA-FLOW MAP</span>
+            <h2>Personal Tools vs. Research Lab Air-Gap</h2>
           </div>
           <span className="local-only-badge">
             <Network size={13} />
-            No external target
+            Click a node to inspect
           </span>
         </div>
+
         <div className="topology-flow">
           <div className="topology-cluster browser-cluster">
-            <div className="cluster-label">BROWSER · LOCAL PAGE MEMORY</div>
+            <div className="cluster-label">PERSONAL TOOLS · BROWSER MEMORY ONLY</div>
             <TopologyNode
               icon="ui"
-              label="React user interface"
-              detail="Current page and session-only state"
+              label="React Workbench UI"
+              detail="Interactive scenes & session state"
               status="online"
+              selected={selectedNode === "ui"}
+              onSelect={() => setSelectedNode("ui")}
             />
             <div className="topology-link">
-              <span>Local function calls · no network</span>
+              <span>Local function calls · zero network</span>
               <span className="link-line" />
             </div>
             <TopologyNode
               icon="core"
-              label="TypeScript analysis core"
-              detail="Guessability, policy, reuse, generation"
+              label="@psa/core TypeScript Engine"
+              detail="Strength, policy, reuse, generation"
               status="online"
+              selected={selectedNode === "core"}
+              onSelect={() => setSelectedNode("core")}
+            />
+            <div className="topology-link">
+              <span>Native browser SubtleCrypto</span>
+              <span className="link-line" />
+            </div>
+            <TopologyNode
+              icon="webcrypto"
+              label="Browser Web Crypto API"
+              detail="On-device SHA-256, PBKDF2, CSPRNG"
+              status="online"
+              selected={selectedNode === "webcrypto"}
+              onSelect={() => setSelectedNode("webcrypto")}
             />
           </div>
+
           <div className="trust-link">
-            <span>Explicit synthetic lab requests only</span>
+            <span>Personal passwords NEVER cross</span>
             <div>
               <span className="trust-line" />
-              <ArrowRight size={16} />
+              <Lock size={15} />
               <span className="trust-line" />
             </div>
+            <small>Synthetic fixture IDs only</small>
           </div>
+
           <div className="topology-cluster api-cluster">
-            <div className="cluster-label">LOOPBACK · 127.0.0.1:8000</div>
+            <div className="cluster-label">RESEARCH LAB · 127.0.0.1:8000</div>
             <TopologyNode
               icon="api"
-              label="Python FastAPI service"
+              label="Python FastAPI Service"
               detail={api ? `PID ${api.processId} · health responding` : "Health unavailable"}
               status={api ? "online" : "offline"}
+              selected={selectedNode === "api"}
+              onSelect={() => setSelectedNode("api")}
             />
             <div className="topology-link">
               <span>Internal bounded work</span>
@@ -479,27 +503,42 @@ export function TopologyPage({ api, job }: PageProps) {
             </div>
             <TopologyNode
               icon="worker"
-              label="Synthetic experiment worker"
+              label="Synthetic Experiment Worker"
               detail={api ? "Single in-process job slot" : "Requires API service"}
               status={workerStatus}
+              selected={selectedNode === "worker"}
+              onSelect={() => setSelectedNode("worker")}
             />
           </div>
         </div>
-        <div className="trust-boundaries">
-          <article>
-            <strong>Browser-local path</strong>
-            <p>Analysis, policy, reuse and password generation run in this tab. They do not call the Python API.</p>
-          </article>
-          <article>
-            <strong>Explicit lab path</strong>
-            <p>Hashing, verification, attacks and benchmarks run only after a separate lab action sends its synthetic input to loopback.</p>
-          </article>
-          <article>
-            <strong>Attack isolation</strong>
-            <p>Attack routes accept fixed internal target IDs. Imported hashes, real account data and remote targets are not accepted.</p>
-          </article>
+
+        {/* Interactive Node Inspector */}
+        <div className="topology-inspector" role="region" aria-label="Selected component details">
+          <div className="inspector-head">
+            <span className="eyebrow">{activeDetail.domain}</span>
+            <h3>{activeDetail.label}</h3>
+          </div>
+          <div className="inspector-grid">
+            <div>
+              <span>Responsibility</span>
+              <p>{activeDetail.responsibility}</p>
+            </div>
+            <div>
+              <span>Data Processed</span>
+              <p>{activeDetail.dataProcessed}</p>
+            </div>
+            <div>
+              <span>Execution Location</span>
+              <p>{activeDetail.location}</p>
+            </div>
+            <div>
+              <span>Network &amp; Restrictions</span>
+              <p>{activeDetail.network} {activeDetail.restrictions}</p>
+            </div>
+          </div>
         </div>
       </section>
+
       <section className="work-card topology-metrics-card">
         <div className="card-title-row">
           <div>
@@ -511,19 +550,19 @@ export function TopologyPage({ api, job }: PageProps) {
           <div className="overview-host-stats">
             <span>
               <Cpu size={15} />
-              Host CPU <strong>{api.cpuPercent.toFixed(1)}%</strong>
+              Host CPU <strong className="tabular">{api.cpuPercent.toFixed(1)}%</strong>
             </span>
             <span>
               <KeyRound size={15} />
-              API memory <strong>{formatBytes(api.processMemoryBytes)}</strong>
+              API memory <strong className="tabular">{formatBytes(api.processMemoryBytes)}</strong>
             </span>
             <span>
               <Workflow size={15} />
-              Stored demo verifiers <strong>{api.storedVerifiers}</strong>
+              Stored demo verifiers <strong className="tabular">{api.storedVerifiers}</strong>
             </span>
             <span>
               <Activity size={15} />
-              Active experiments <strong>{api.activeExperiments}</strong>
+              Active experiments <strong className="tabular">{api.activeExperiments}</strong>
             </span>
           </div>
         ) : (
@@ -538,66 +577,109 @@ export function TopologyPage({ api, job }: PageProps) {
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Knowledge Observatory (LearningPage)                                       */
+/* -------------------------------------------------------------------------- */
+
 interface GuidedLab {
+  readonly id: string;
   readonly title: string;
   readonly area: string;
   readonly page: PageId;
   readonly objective: string;
   readonly background: string;
+  readonly keyTakeaway: string;
 }
 
 const GUIDED_LABS: readonly GuidedLab[] = [
   {
-    title: "1. Entropy and Search Spaces",
-    area: "Generation & Estimation",
+    id: "entropy",
+    title: "1. Entropy vs. Pattern Guessability",
+    area: "Generation & Intelligence",
     page: "generator",
-    objective: "Compare theoretical selection entropy with empirical guessability scores.",
-    background: "Uniform CSPRNG sampling guarantees theoretical search space width, while zxcvbn identifies pattern compressible redundancies.",
+    objective: "Contrast theoretical CSPRNG selection entropy with empirical pattern-aware guessability.",
+    background:
+      "Uniform CSPRNG sampling guarantees search-space width (e.g., 7,776^6 ≈ 77.5 bits for 6 EFF words). Human-chosen passwords with substitutions like 'Summer2026!' look complex to naive character counters yet collapse quickly under pattern-aware models.",
+    keyTakeaway: "Length from an unbiased generator beats clever substitutions every time.",
   },
   {
-    title: "2. Memory-Hard KDFs vs Fast Hashes",
-    area: "Cryptographic Laboratory",
+    id: "kdf",
+    title: "2. Memory-Hard KDFs vs. Fast Digests",
+    area: "Cryptographic Storage",
     page: "hashing",
-    objective: "Observe verification latency and parameter hardness between Argon2id and fast SHA-256.",
-    background: "Unkeyed fast hashes compute in microseconds on GPUs, whereas Argon2id binds attackers to physical memory bandwidth.",
+    objective: "Compare unkeyed SHA-256 against PBKDF2, bcrypt, and memory-hard Argon2id.",
+    background:
+      "Fast hashes like SHA-256 execute in microseconds and parallelize massively on GPUs. Salting prevents precomputed rainbow tables, while key derivation functions (KDFs) add tunable CPU iterations and, in Argon2id's case, large RAM requirements.",
+    keyTakeaway: "Use Argon2id (or PBKDF2/bcrypt where mandated) with per-password random salts—never bare SHA-256.",
   },
   {
-    title: "3. Modern Decoupled Policy Evaluation",
-    area: "Compliance & Guidelines",
+    id: "policy",
+    title: "3. NIST SP 800-63B-4 Policy Architecture",
+    area: "Compliance & Standards",
     page: "policy",
-    objective: "Contrast NIST SP 800-63B-4 length requirements with legacy character composition rules.",
-    background: "NIST recommends minimum 15 characters without forced composition rules to prevent predictable user substitutions.",
+    objective: "Understand why modern guidance favors length + blocklists over forced composition.",
+    background:
+      "NIST SP 800-63B-4 emphasizes 15+ character minimums for single-factor passwords (or 8+ with MFA), whole-value screening against known breached/common lists, and avoiding arbitrary composition rules or periodic forced rotation.",
+    keyTakeaway: "Policy compliance is a baseline guardrail, not a substitute for unique, manager-stored credentials.",
+  },
+  {
+    id: "threat-model",
+    title: "4. Threat-Model Boundaries & Limitations",
+    area: "Security Engineering",
+    page: "attack",
+    objective: "Recognize what local estimators and synthetic benchmarks can and cannot tell you.",
+    background:
+      "Local heuristic estimators do not query live external breach corpora. Similarly, local benchmarks measure your workstation's CPU/memory latency rather than predicting an adversary's distributed cluster.",
+    keyTakeaway: "Combine strong generation, memory-hard storage, rate limiting, and phishing-resistant MFA.",
   },
 ];
 
 export function LearningPage({ onNavigate }: { readonly onNavigate: (page: PageId) => void }) {
+  const [expandedId, setExpandedId] = useState<string>("entropy");
+
   return (
     <>
       <PageHeading
-        eyebrow="EDUCATIONAL GUIDES & EXPERIMENTS"
-        title="Learning Center"
-        description="Structured educational walkthroughs illustrating core password security and cryptographic principles."
+        eyebrow="KNOWLEDGE OBSERVATORY · ENGINEERING GUIDES"
+        title="Engineering Guides"
+        description="Structured technical references explaining the cryptographic and policy principles behind Password Security Workbench."
       />
       <div className="learning-grid">
-        {GUIDED_LABS.map((lab) => (
-          <article className="work-card learning-card" key={lab.title}>
-            <div className="learning-header">
-              <span className="eyebrow">{lab.area}</span>
-              <h2>{lab.title}</h2>
-            </div>
-            <p className="learning-objective">
-              <strong>Objective:</strong> {lab.objective}
-            </p>
-            <p className="learning-background">{lab.background}</p>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => onNavigate(lab.page)}
-            >
-              Open Interactive Lab <ArrowRight size={14} />
-            </button>
-          </article>
-        ))}
+        {GUIDED_LABS.map((lab) => {
+          const isOpen = expandedId === lab.id;
+          return (
+            <article className={`work-card learning-card ${isOpen ? "is-expanded" : ""}`} key={lab.id}>
+              <div className="learning-header">
+                <span className="eyebrow">{lab.area}</span>
+                <h2>{lab.title}</h2>
+              </div>
+              <p className="learning-objective">
+                <strong>Objective:</strong> {lab.objective}
+              </p>
+              <p className="learning-background">{lab.background}</p>
+
+              <details
+                className="technical-disclosure"
+                open={isOpen}
+                onToggle={(e) => {
+                  if (e.currentTarget.open) setExpandedId(lab.id);
+                }}
+              >
+                <summary>Engineering takeaway</summary>
+                <p className="muted-copy">{lab.keyTakeaway}</p>
+              </details>
+
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onNavigate(lab.page)}
+              >
+                <BookOpen size={14} aria-hidden="true" />
+                Open Interactive Lab <ArrowRight size={14} />
+              </button>
+            </article>
+          );
+        })}
       </div>
     </>
   );

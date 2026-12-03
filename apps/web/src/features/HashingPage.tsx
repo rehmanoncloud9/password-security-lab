@@ -1,7 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Check, CircleHelp, FlaskConical, KeyRound, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, CircleHelp, FlaskConical, KeyRound, Lock, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { PageHeading } from "../components/PageHeading.js";
-import type { CandidateVariant, HashRecord, LabAlgorithm, LabFixture } from "../app/types.js";
+import { CryptoProcessModel } from "../components/LabScenes.js";
+import {
+  hashAndMeasureWebCrypto,
+  verifyWebCryptoHash,
+  type WebCryptoAlgorithm,
+  type WebCryptoHashRecord,
+} from "../app/webcrypto-hashing.js";
+import type { CandidateVariant, HashRecord, LabAlgorithm, LabEvent, LabFixture, SafeResultInput } from "../app/types.js";
 
 interface HashOptions {
   readonly iterations?: number;
@@ -49,6 +56,8 @@ export function HashingPage({
   onCreateHash,
   onVerify,
   onClear,
+  onEvent,
+  onSafeResult,
 }: {
   readonly apiAvailable: boolean;
   readonly hasActiveJob: boolean;
@@ -57,7 +66,20 @@ export function HashingPage({
   readonly onCreateHash: (fixtureId: string, algorithm: LabAlgorithm, options: HashOptions) => Promise<boolean>;
   readonly onVerify: (hashId: string, candidateVariant: CandidateVariant) => Promise<VerificationResult>;
   readonly onClear: () => Promise<boolean>;
+  readonly onEvent?: (level: LabEvent["level"], message: string) => void;
+  readonly onSafeResult?: (result: SafeResultInput) => void;
 }) {
+  // Browser Web Crypto state (100% on-device, works offline without Python)
+  const [wcInput, setWcInput] = useState("workbench-demo-sample");
+  const [wcAlgo, setWcAlgo] = useState<WebCryptoAlgorithm>("pbkdf2_sha256");
+  const [wcIterations, setWcIterations] = useState(600_000);
+  const [wcRecords, setWcRecords] = useState<readonly WebCryptoHashRecord[]>([]);
+  const [wcBusy, setWcBusy] = useState(false);
+  const [wcError, setWcError] = useState("");
+  const [wcVerifyCandidate, setWcVerifyCandidate] = useState<Record<string, string>>({});
+  const [wcVerifyStatus, setWcVerifyStatus] = useState<Record<string, { matched: boolean; ms: number }>>({});
+
+  // Python Research Lab synthetic fixture state
   const [fixtures, setFixtures] = useState<readonly LabFixture[]>(FALLBACK_FIXTURES);
   const [selectedFixtureId, setSelectedFixtureId] = useState<string>("fixture-alpha-baseline");
   const [algorithm, setAlgorithm] = useState<LabAlgorithm>("argon2id");
@@ -95,6 +117,44 @@ export function HashingPage({
   }, [apiAvailable]);
 
   const selectedFixture = fixtures.find((f) => f.fixtureId === selectedFixtureId) ?? fixtures[0]!;
+
+  async function runWebCryptoHash(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setWcError("");
+    setWcBusy(true);
+    try {
+      const record = await hashAndMeasureWebCrypto({
+        input: wcInput,
+        algorithm: wcAlgo,
+        iterations: wcIterations,
+        repetitions: 5,
+      });
+      setWcRecords((current) => [record, ...current].slice(0, 8));
+      onEvent?.("success", `Browser Web Crypto ${wcAlgo.replaceAll("_", "-")} measured (${record.medianMs} ms median).`);
+      onSafeResult?.({
+        category: "hash",
+        title: `Web Crypto ${wcAlgo.replaceAll("_", "-")} measurement`,
+        outcome: `5 warmed runs; median ${record.medianMs} ms (IQR ${record.iqrMs} ms)`,
+        durationMs: record.medianMs,
+        algorithm: wcAlgo,
+        parameters: wcAlgo === "pbkdf2_sha256" ? { iterations: wcIterations } : {},
+      });
+    } catch (cause) {
+      setWcError(cause instanceof Error ? cause.message : "Browser Web Crypto hashing failed.");
+    } finally {
+      setWcBusy(false);
+    }
+  }
+
+  async function verifyWebCryptoRecord(record: WebCryptoHashRecord) {
+    const candidate = wcVerifyCandidate[record.id] ?? "";
+    try {
+      const res = await verifyWebCryptoHash(record, candidate);
+      setWcVerifyStatus((current) => ({ ...current, [record.id]: { matched: res.matched, ms: res.verificationMs } }));
+    } catch (cause) {
+      setWcError(cause instanceof Error ? cause.message : "Verification failed.");
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -151,18 +211,141 @@ export function HashingPage({
 
   return <>
     <PageHeading
-      eyebrow="LOCAL PYTHON CRYPTOGRAPHY LAB"
+      eyebrow="PERSONAL TOOLS & CRYPTOGRAPHY LAB"
       title="Hashing Laboratory"
-      description="Create short-lived verifiers with established libraries, test candidate verification paths, inspect parameters, and measure real execution time. Operates strictly on server-owned synthetic fixtures."
+      description="Experiment with password hashing algorithms, verify candidates, and measure real execution timings. Browser Web Crypto (SHA-256, PBKDF2-HMAC-SHA256) runs 100% on-device; Argon2id and bcrypt run on the local Python Research Lab using synthetic fixtures."
       actions={<button type="button" className="secondary-button" onClick={() => void clearLab()} disabled={!hashes.length && !hasActiveJob || !apiAvailable}>Clear lab state <Trash2 size={15} /></button>}
     />
 
     <div className="feature-stack">
-      <div className="privacy-callout lab-boundary-callout" role="note">
+      <section className="work-card">
+        <div className="card-title-row">
+          <div>
+            <span className="eyebrow">ON-DEVICE WEB CRYPTO · WORKS OFFLINE</span>
+            <h2>Browser Web Crypto Lab (SHA-256 &amp; PBKDF2-HMAC-SHA256)</h2>
+          </div>
+          <span className="domain-pill domain-personal">
+            <Lock size={11} /> Local Browser Only
+          </span>
+        </div>
+
+        <form onSubmit={(e) => void runWebCryptoHash(e)} className="hash-form">
+          <div className="field-row">
+            <label className="field-label" htmlFor="wc-sample-input">
+              Sample input (never leaves browser)
+              <input
+                id="wc-sample-input"
+                type="text"
+                value={wcInput}
+                onChange={(e) => setWcInput(e.currentTarget.value)}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={256}
+              />
+            </label>
+            <label className="field-label" htmlFor="wc-algo-select">
+              Web Crypto algorithm
+              <select
+                id="wc-algo-select"
+                value={wcAlgo}
+                onChange={(e) => setWcAlgo(e.currentTarget.value as WebCryptoAlgorithm)}
+              >
+                <option value="pbkdf2_sha256">PBKDF2-HMAC-SHA256 (Key Derivation)</option>
+                <option value="sha256">SHA-256 (Fast Hash — Educational Baseline)</option>
+              </select>
+            </label>
+            {wcAlgo === "pbkdf2_sha256" && (
+              <label className="field-label" htmlFor="wc-iterations">
+                Iterations (OWASP 2026: 600,000+)
+                <input
+                  id="wc-iterations"
+                  type="number"
+                  min={10000}
+                  max={2000000}
+                  step={10000}
+                  value={wcIterations}
+                  onChange={(e) => setWcIterations(Number(e.currentTarget.value) || 600000)}
+                />
+              </label>
+            )}
+          </div>
+          <div className="card-actions-row">
+            <button type="submit" className="primary-button" disabled={wcBusy || !wcInput}>
+              {wcBusy ? "Measuring (5 warmed runs)…" : "Hash & measure (5x warmed)"}
+              <KeyRound size={15} />
+            </button>
+          </div>
+          {wcError && <p className="inline-alert error-alert" role="alert">{wcError}</p>}
+        </form>
+
+        {wcRecords.length > 0 && (
+          <div className="table-scroll" style={{ marginTop: "16px" }}>
+            <table className="data-table">
+              <caption>Side-by-side browser Web Crypto measurements (1 warm-up + 5 measured runs)</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Algorithm</th>
+                  <th scope="col">Parameters</th>
+                  <th scope="col">Median (IQR)</th>
+                  <th scope="col">Min / Max</th>
+                  <th scope="col">Verify candidate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wcRecords.map((rec) => {
+                  const vStatus = wcVerifyStatus[rec.id];
+                  return (
+                    <tr key={rec.id}>
+                      <th scope="row">{rec.algorithm.replaceAll("_", "-")}</th>
+                      <td className="tabular">
+                        {rec.iterations ? `${rec.iterations.toLocaleString()} iter · 16B salt` : "Unsalted single pass"}
+                      </td>
+                      <td className="tabular">
+                        <strong>{rec.medianMs.toFixed(3)} ms</strong> ({rec.iqrMs.toFixed(3)} ms)
+                      </td>
+                      <td className="tabular">
+                        {rec.minMs.toFixed(3)} / {rec.maxMs.toFixed(3)} ms
+                      </td>
+                      <td>
+                        <div className="inline-verify-row">
+                          <input
+                            type="text"
+                            aria-label={`Verify candidate for ${rec.algorithm}`}
+                            placeholder="Test candidate..."
+                            value={wcVerifyCandidate[rec.id] ?? ""}
+                            onChange={(e) => {
+                              const nextVal = e.currentTarget.value;
+                              setWcVerifyCandidate((cur) => ({ ...cur, [rec.id]: nextVal }));
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void verifyWebCryptoRecord(rec)}
+                          >
+                            Verify
+                          </button>
+                          {vStatus && (
+                            <span className={vStatus.matched ? "status-tag policy-compliant" : "status-tag policy-non_compliant"}>
+                              {vStatus.matched ? "Match" : "No match"} ({vStatus.ms.toFixed(2)} ms)
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <div className="research-banner" role="note">
         <ShieldAlert size={20} className="boundary-alert-icon" />
         <div>
-          <strong>RESEARCH LAB: Synthetic samples only</strong>
-          <p>Personal credentials must never be entered into lab operations. All operations execute strictly against server-owned test fixtures. The backend API rejects free-form passwords with HTTP 422.</p>
+          <strong>PYTHON RESEARCH LAB: Synthetic fixtures only (Argon2id &amp; bcrypt)</strong>
+          <p>Personal credentials must never be entered into Python lab operations. Server-side KDF demonstrations operate strictly against server-owned synthetic fixtures. The backend API rejects free-form passwords with HTTP 422.</p>
         </div>
       </div>
 
@@ -176,6 +359,15 @@ export function HashingPage({
             <span className="service-dot" />{apiAvailable ? "Loopback API ready" : "Loopback API unavailable"}
           </span>
         </div>
+
+        <CryptoProcessModel
+          algorithm={algorithm}
+          iterations={iterations}
+          workFactor={workFactor}
+          memoryKiB={memoryKiB}
+          timeCost={timeCost}
+          parallelism={parallelism}
+        />
 
         <form onSubmit={submit} className="hash-form">
           <div className="fixture-selection-group">
@@ -382,7 +574,7 @@ export function HashingPage({
               <tr>
                 <th scope="row">PBKDF2-HMAC-SHA256</th>
                 <td>Random (16B)</td>
-                <td>Iterations ($\ge 600,000$)</td>
+                <td>Iterations (≥ 600,000)</td>
                 <td>CPU time-hard</td>
                 <td>Acceptable (FIPS compliance)</td>
               </tr>
@@ -396,7 +588,7 @@ export function HashingPage({
               <tr>
                 <th scope="row">Argon2id</th>
                 <td>Random (16B)</td>
-                <td>Memory ($\ge 19$ MiB), Time, Threads</td>
+                <td>Memory (≥ 19 MiB), Time, Threads</td>
                 <td>Memory-hard (anti-ASIC/GPU)</td>
                 <td>Modern recommendation (RFC 9106)</td>
               </tr>
