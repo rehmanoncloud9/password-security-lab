@@ -1,8 +1,7 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   analyzePassword,
   analyzeReuse,
-  checkExposureHibp,
   checkLocalBlocklist,
   DEFAULT_PASSPHRASE_WORD_COUNT,
   DEFAULT_RANDOM_LENGTH,
@@ -11,7 +10,6 @@ import {
   PASSPHRASE_WORD_COUNT,
   type AnalysisResult,
   type BlocklistResult,
-  type HibpCheckResult,
   type PolicyId,
   type PolicyResult,
   type ReuseResult,
@@ -19,12 +17,14 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   Check,
   Copy,
   Database,
+  Dices,
+  Download,
   Eye,
   EyeOff,
-  Globe,
   Info,
   KeyRound,
   Layers,
@@ -35,12 +35,30 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
-  Sparkles,
   Trash2,
   Zap,
 } from "lucide-react";
 import { PageHeading } from "../components/PageHeading.js";
-import type { LabEvent, SafeResultInput } from "../app/types.js";
+import { SecurityGuardianScene } from "../components/SecurityGuardianScene.js";
+import {
+  FoundryChamber,
+  PolicyBlueprint,
+  ReuseObservatoryGraph,
+} from "../components/PersonalToolScenes.js";
+import {
+  analysisReportToCsv,
+  buildSanitizedAnalysisReport,
+  downloadTextFile,
+} from "../app/export.js";
+import type { LabEvent, PageId, SafeResultInput } from "../app/types.js";
+
+function formatCompactGuesses(guesses: number): string {
+  if (!Number.isFinite(guesses)) return "∞";
+  if (guesses < 1e9) return guesses.toLocaleString();
+  const exp = Math.floor(Math.log10(guesses));
+  const mantissa = (guesses / 10 ** exp).toFixed(1);
+  return `${mantissa} × 10^${exp}`;
+}
 
 function PasswordField({
   id,
@@ -50,6 +68,7 @@ function PasswordField({
   placeholder = "Enter a password...",
   maxLength = 512,
   type = "password",
+  hidePrivacyNote = false,
 }: {
   readonly id: string;
   readonly label: string;
@@ -58,6 +77,7 @@ function PasswordField({
   readonly placeholder?: string;
   readonly maxLength?: number;
   readonly type?: "password" | "text";
+  readonly hidePrivacyNote?: boolean;
 }) {
   const [visible, setVisible] = useState(type === "text");
   return (
@@ -73,7 +93,7 @@ function PasswordField({
           autoComplete="off"
           spellCheck={false}
           maxLength={maxLength}
-          aria-describedby={`${id}-privacy`}
+          aria-describedby={hidePrivacyNote ? undefined : `${id}-privacy`}
         />
         <button
           className="field-icon-button"
@@ -84,9 +104,11 @@ function PasswordField({
           {visible ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </span>
-      <small id={`${id}-privacy`} className="field-hint">
-        Personal password tool: executes locally in browser memory. Never sent to the lab API or network.
-      </small>
+      {!hidePrivacyNote && (
+        <small id={`${id}-privacy`} className="field-hint">
+          Personal password tool: executes locally in browser memory. Never sent to the lab API or network.
+        </small>
+      )}
     </label>
   );
 }
@@ -95,55 +117,38 @@ function AnalysisEmptyState() {
   return (
     <div className="analysis-empty-container">
       <div className="empty-graphic-card">
-        <div className="empty-illustration-box">
-          <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="68" height="68" rx="16" fill="url(#ill-card-bg)" />
-            <rect x="14" y="22" width="40" height="28" rx="8" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-            <path
-              d="M26 22V17C26 12.58 29.58 9 34 9C38.42 9 42 12.58 42 17V22"
-              stroke="#2563eb"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-            <circle cx="34" cy="34" r="3" fill="#2563eb" />
-            <path d="M34 37V42" stroke="#2563eb" strokeWidth="2" strokeLinecap="round" />
-            <defs>
-              <linearGradient id="ill-card-bg" x1="0" y1="0" x2="68" y2="68" gradientUnits="userSpaceOnUse">
-                <stop stopColor="#eff6ff" />
-                <stop offset="1" stopColor="#dbeafe" />
-              </linearGradient>
-            </defs>
-          </svg>
+        <div className="empty-icon-pill" aria-hidden="true">
+          <Shield size={22} />
         </div>
-        <h3>Enter a password to get started</h3>
+        <h3>Ready for on-device analysis</h3>
         <p>
-          The analyzer will evaluate strength, identify patterns, check dictionary and breach exposure, and provide actionable guidance.
+          Type or paste any password above to inspect strength, estimated entropy in bits, pattern weaknesses,
+          local blocklist matches, and NIST policy compliance.
         </p>
 
-        {/* 4-Step Process Bar matching Reference 2 */}
         <div className="analysis-process-steps" aria-label="Analysis evaluation stages">
           <div className="process-step">
             <span className="step-icon-circle"><Search size={14} /></span>
             <strong>Analyze</strong>
-            <small>Strength & entropy</small>
+            <small>Strength &amp; entropy</small>
           </div>
-          <span className="step-arrow">→</span>
+          <span className="step-arrow" aria-hidden="true">→</span>
           <div className="process-step">
             <span className="step-icon-circle"><ShieldCheck size={14} /></span>
             <strong>Check</strong>
-            <small>Blocklists & breaches</small>
+            <small>Blocklist &amp; policy</small>
           </div>
-          <span className="step-arrow">→</span>
+          <span className="step-arrow" aria-hidden="true">→</span>
           <div className="process-step">
             <span className="step-icon-circle"><Layers size={14} /></span>
             <strong>Detect</strong>
-            <small>Patterns & structure</small>
+            <small>Patterns &amp; structure</small>
           </div>
-          <span className="step-arrow">→</span>
+          <span className="step-arrow" aria-hidden="true">→</span>
           <div className="process-step">
-            <span className="step-icon-circle"><Sparkles size={14} /></span>
+            <span className="step-icon-circle"><Dices size={14} /></span>
             <strong>Recommend</strong>
-            <small>Improvements</small>
+            <small>Actionable fixes</small>
           </div>
         </div>
       </div>
@@ -154,17 +159,15 @@ function AnalysisEmptyState() {
 function StrengthPanel({
   result,
   blocklist,
-  hibp,
-  hibpBusy,
-  onCheckHibp,
   error,
+  onExportJson,
+  onExportCsv,
 }: {
   readonly result: AnalysisResult | null;
   readonly blocklist: BlocklistResult | null;
-  readonly hibp: HibpCheckResult | null;
-  readonly hibpBusy: boolean;
-  readonly onCheckHibp: () => void;
   readonly error: string;
+  readonly onExportJson?: () => void;
+  readonly onExportCsv?: () => void;
 }) {
   if (error) {
     return (
@@ -179,101 +182,142 @@ function StrengthPanel({
   }
 
   const strength = ["Very weak", "Weak", "Moderate", "Strong", "Very strong"][result.score] ?? "Unknown";
+  const entropyBits = result.estimatedGuesses > 0 ? Math.log2(result.estimatedGuesses) : 0;
+  const meterPercent = ((result.score + 1) / 5) * 100;
+  const meterColor =
+    result.score <= 1 ? "var(--red)" : result.score === 2 ? "var(--amber)" : "var(--green)";
+  const ringRadius = 32;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringProgress = Math.min(1, entropyBits / 100);
+  const ringOffset = ringCircumference * (1 - ringProgress);
+
+  function formatDurationRatio(seconds: number): string {
+    if (seconds < 1) return "< 1 sec";
+    if (seconds < 60) return `${Math.round(seconds)} sec`;
+    if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+    if (seconds < 86400) return `${Math.round(seconds / 3600)} hr`;
+    if (seconds < 31_536_000) return `${Math.round(seconds / 86400)} days`;
+    const years = seconds / 31_536_000;
+    if (years > 1e6) return "1M+ yrs";
+    if (years > 1000) return `${Math.round(years / 1000)}k+ yrs`;
+    return `${Math.round(years)} yrs`;
+  }
 
   return (
-    <section className="detail-card strength-panel" aria-live="polite">
+    <section className="work-card strength-panel" aria-live="polite">
       <div className="result-heading">
-        <div>
-          <span className="eyebrow">PATTERN-AWARE ESTIMATE</span>
-          <h2>
-            {strength} <span className="subtle-text">· {result.score}/4</span>
-          </h2>
+        <div className="result-heading-left">
+          <div className="entropy-ring-wrap" aria-hidden="true">
+            <svg width="76" height="76" viewBox="0 0 76 76">
+              <defs>
+                <linearGradient id="entropy-water-ring" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#3E90FF" />
+                  <stop offset="55%" stopColor="#22D3EE" />
+                  <stop offset="100%" stopColor="#30D158" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="38"
+                cy="38"
+                r={ringRadius}
+                fill="none"
+                stroke="var(--border)"
+                strokeWidth="6"
+              />
+              <circle
+                cx="38"
+                cy="38"
+                r={ringRadius}
+                fill="none"
+                stroke="url(#entropy-water-ring)"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                transform="rotate(-90 38 38)"
+                style={{ transition: "stroke-dashoffset 420ms cubic-bezier(0.16, 1, 0.3, 1)" }}
+              />
+            </svg>
+            <span className="entropy-ring-value tabular">{entropyBits.toFixed(0)}b</span>
+          </div>
+          <div>
+            <span className="eyebrow">PATTERN-AWARE ESTIMATE</span>
+            <h2>
+              {strength} <span className="subtle-text tabular">· {result.score}/4</span>
+            </h2>
+          </div>
         </div>
         <span className={`status-tag strength-tag-${result.score}`}>{result.band.replaceAll("_", " ")}</span>
       </div>
 
-      <div className="score-track" role="img" aria-label={`Estimated strength score ${result.score} out of 4`}>
-        {Array.from({ length: 5 }, (_, index) => (
-          <span key={index} className={index <= result.score ? "score-segment is-filled" : "score-segment"} />
-        ))}
+      <div
+        className="strength-meter-track"
+        role="img"
+        aria-label={`Estimated strength score ${result.score} out of 4`}
+      >
+        <div
+          className="strength-meter-fill"
+          style={{ width: `${meterPercent}%`, backgroundColor: meterColor }}
+        />
       </div>
 
-      <p className="guess-estimate">
-        Estimated guesses <strong>{result.estimatedGuesses.toLocaleString()}</strong>
-        <span>model output, not measured attack time</span>
-      </p>
+      <div className="entropy-hero-grid">
+        <div className="entropy-stat-tile">
+          <span>Estimated entropy</span>
+          <strong className="tabular">{entropyBits.toFixed(1)} bits</strong>
+        </div>
+        <div className="entropy-stat-tile">
+          <span>Estimated guesses</span>
+          <strong className="tabular">
+            {result.estimatedGuesses.toLocaleString()}
+            {result.isGuessesBounded ? "+" : ""}
+          </strong>
+        </div>
+        <div className="entropy-stat-tile">
+          <span>Length (code points)</span>
+          <strong className="tabular">{result.characterProfile.codePoints}</strong>
+        </div>
+      </div>
+
+      <div className="kdf-horizon-strip" aria-label="Illustrative model guess ratios across storage algorithms">
+        <div className="kdf-horizon-item">
+          <span>Fast Hash (SHA-256 @ 10B/s)</span>
+          <strong className="tabular">{formatDurationRatio(result.estimatedGuesses / 1e10)}</strong>
+        </div>
+        <div className="kdf-horizon-item">
+          <span>PBKDF2-SHA256 (@ 100k/s)</span>
+          <strong className="tabular">{formatDurationRatio(result.estimatedGuesses / 1e5)}</strong>
+        </div>
+        <div className="kdf-horizon-item">
+          <span>Argon2id Tuned (@ 1k/s)</span>
+          <strong className="tabular">{formatDurationRatio(result.estimatedGuesses / 1e3)}</strong>
+        </div>
+      </div>
+
+      <details className="technical-disclosure">
+        <summary>What does estimated entropy mean? (Model estimate vs. real-world resistance)</summary>
+        <p className="muted-copy">
+          Estimated entropy (log₂ of estimated guesses) is a heuristic model output from{" "}
+          <code>{result.estimator.name}</code> ({result.estimator.version}), not a cryptographic guarantee or exact
+          crack-time prediction. Real-world attack resistance also depends on password hashing (KDF work/memory cost),
+          rate limiting, and whether a password appears in external breach corpora.
+        </p>
+      </details>
 
       {/* Local Blocklist Alert */}
       {blocklist?.state === "found_in_local_list" && (
         <div className="inline-alert error-alert" role="alert">
           <ShieldAlert size={18} />
           <div>
-            <strong>Known Common Password Blocklist Match</strong>
+            <strong>Local Common-Password Blocklist Match</strong>
             <p>{blocklist.message}</p>
           </div>
         </div>
       )}
 
-      {/* HIBP Exposure Status Card */}
-      <div className="exposure-check-box">
-        <div className="exposure-check-header">
-          <Globe size={15} />
-          <strong>Breach Exposure Check (HIBP k-Anonymity)</strong>
-        </div>
-        {hibp ? (
-          <div
-            className={`hibp-status-row ${
-              hibp.state === "found_in_provider_corpus"
-                ? "is-breached"
-                : hibp.state === "not_found_in_provider_corpus"
-                  ? "is-safe"
-                  : "is-unavailable"
-            }`}
-          >
-            {hibp.state === "found_in_provider_corpus" && (
-              <>
-                <AlertTriangle size={16} />
-                <span>
-                  <strong>Exposed in Known Breaches:</strong> Appeared {hibp.breachCount?.toLocaleString() ?? "multiple"} times in recorded breach corpora (prefix: {hibp.prefixSent}).
-                </span>
-              </>
-            )}
-            {hibp.state === "not_found_in_provider_corpus" && (
-              <>
-                <Check size={16} />
-                <span>
-                  <strong>Not Found in Breach Database:</strong> No matches found via k-anonymity query (prefix: {hibp.prefixSent}).
-                </span>
-              </>
-            )}
-            {hibp.state === "unavailable" && (
-              <>
-                <AlertTriangle size={16} />
-                <span><strong>HIBP Service Unavailable:</strong> {hibp.message}</span>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="hibp-action-row">
-            <p className="muted-copy">
-              Opt-in: Checks Have I Been Pwned via k-anonymity. Sends only the first 5 hexadecimal characters of SHA-1 with padding over HTTPS. Full password is never transmitted.
-            </p>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={onCheckHibp}
-              disabled={hibpBusy}
-            >
-              {hibpBusy ? "Querying HIBP (5-hex prefix)…" : "Check Breach Status"}
-              <Globe size={14} />
-            </button>
-          </div>
-        )}
-      </div>
-
       <div className="result-columns">
         <div>
-          <h3>Detected patterns</h3>
+          <h3>Detected weaknesses &amp; patterns</h3>
           {result.findings.length ? (
             <ul className="finding-list">
               {result.findings.map((finding) => (
@@ -287,11 +331,13 @@ function StrengthPanel({
               ))}
             </ul>
           ) : (
-            <p className="muted-copy">No familiar patterns were identified in the loaded dictionaries. This is not proof of safety.</p>
+            <p className="muted-copy">
+              No familiar patterns were identified in the local dictionaries. This is not proof of safety.
+            </p>
           )}
         </div>
         <div>
-          <h3>Suggested improvements</h3>
+          <h3>Actionable recommendations</h3>
           {result.suggestions.length ? (
             <ul className="suggestion-list">
               {result.suggestions.map((suggestion) => (
@@ -299,10 +345,28 @@ function StrengthPanel({
               ))}
             </ul>
           ) : (
-            <p className="muted-copy">The model has no specific suggestion for this sample.</p>
+            <p className="muted-copy">
+              Strong structure detected. Keep this password unique to one account and store it in a password manager.
+            </p>
           )}
         </div>
       </div>
+
+      {(onExportJson || onExportCsv) && (
+        <div className="card-actions-row">
+          {onExportJson && (
+            <button type="button" className="secondary-button" onClick={onExportJson}>
+              <Download size={14} /> Export secret-free JSON
+            </button>
+          )}
+          {onExportCsv && (
+            <button type="button" className="secondary-button" onClick={onExportCsv}>
+              <Download size={14} /> Export secret-free CSV
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="result-foot">
         {result.estimator.name} {result.estimator.version} · {result.limitations[0]}
       </div>
@@ -316,184 +380,458 @@ export function AnalysisPage({
   visible,
   onToggleVisible,
   onClear,
+  policyId = "modern_single_factor",
+  onPolicyChange,
+  onNavigate,
+  onEvent,
+  onSafeResult,
 }: {
   readonly password: string;
   readonly onPasswordChange: (value: string) => void;
   readonly visible: boolean;
   readonly onToggleVisible: () => void;
   readonly onClear: () => void;
+  readonly policyId?: PolicyId;
+  readonly onPolicyChange?: (value: PolicyId) => void;
+  readonly onNavigate?: (page: PageId) => void;
+  readonly onEvent?: (level: LabEvent["level"], message: string) => void;
+  readonly onSafeResult?: (result: SafeResultInput) => void;
 }) {
-  const [hibpResult, setHibpResult] = useState<HibpCheckResult | null>(null);
-  const [hibpBusy, setHibpBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
+  const typingTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimer.current !== null) window.clearTimeout(typingTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!password) {
+      setIsTyping(false);
+      return;
+    }
+    setIsTyping(true);
+    if (typingTimer.current !== null) window.clearTimeout(typingTimer.current);
+    typingTimer.current = window.setTimeout(() => setIsTyping(false), 520);
+  }, [password]);
 
   const analysisState = useMemo(() => {
-    if (!password) return { result: null, blocklist: null, error: "" };
+    if (!password) return { result: null, blocklist: null, policy: null, error: "" };
     try {
       const result = analyzePassword(password);
       const blocklist = checkLocalBlocklist(password);
-      return { result, blocklist, error: "" };
+      const policy = evaluatePolicy(password, policyId);
+      return { result, blocklist, policy, error: "" };
     } catch (cause) {
       return {
         result: null,
         blocklist: null,
+        policy: null,
         error: cause instanceof Error ? cause.message : "Analysis could not be completed.",
       };
     }
-  }, [password]);
+  }, [password, policyId]);
 
-  async function handleCheckHibp() {
-    if (!password || hibpBusy) return;
-    setHibpBusy(true);
-    try {
-      const res = await checkExposureHibp(password, { userConsented: true });
-      setHibpResult(res);
-    } catch {
-      setHibpResult({
-        state: "unavailable",
-        message: "HIBP request failed or service unreachable.",
-      });
-    } finally {
-      setHibpBusy(false);
+  function handleExport(format: "json" | "csv") {
+    if (!analysisState.result || !analysisState.blocklist) return;
+    const report = buildSanitizedAnalysisReport({
+      analysis: analysisState.result,
+      blocklistState: analysisState.blocklist.state,
+      policy: analysisState.policy,
+    });
+    if (format === "json") {
+      downloadTextFile("password-intelligence-report.json", JSON.stringify(report, null, 2), "application/json");
+    } else {
+      downloadTextFile("password-intelligence-report.csv", analysisReportToCsv(report), "text/csv;charset=utf-8");
     }
-  }
-
-  function handleClearAll() {
-    setHibpResult(null);
-    setHibpBusy(false);
-    onClear();
+    setExportNotice(`Exported secret-free ${format.toUpperCase()} report (no password values included).`);
+    onEvent?.("success", `Exported secret-free ${format.toUpperCase()} Password Intelligence report.`);
+    onSafeResult?.({
+      category: "policy",
+      title: `Password Intelligence ${format.toUpperCase()} export`,
+      outcome: `Score ${report.strength.score}/4 (${report.strength.estimatedEntropyBits} bits); policy ${report.policyEvaluation?.overall ?? "n/a"}`,
+    });
   }
 
   const codePoints = Array.from(password).length;
 
   return (
     <div className="page-container">
-      {/* Breadcrumb & Header matching Reference 2 */}
-      <div className="page-breadcrumb-header">
-        <div className="breadcrumb-line">
-          <span>Laboratory</span>
-          <span className="breadcrumb-separator">/</span>
-          <span className="breadcrumb-current">Password Analysis</span>
-        </div>
-        <div className="header-titles">
-          <h1>Password Analysis</h1>
-          <p>
-            Inspect guessability patterns, dictionary presence and breach exposure. Analysis runs locally in your browser for full privacy.
-          </p>
-        </div>
+      <PageHeading
+        eyebrow="PERSONAL TOOLS · ON-DEVICE"
+        title="Password Intelligence"
+        description="Understand password strength, identify weaknesses, and make better security decisions."
+        actions={
+          onNavigate && (
+            <>
+              <button type="button" className="primary-button glow-primary-btn" onClick={() => onNavigate("generator")}>
+                <Dices size={14} /> Generate password
+              </button>
+              <button type="button" className="secondary-button" onClick={() => onNavigate("policy")}>
+                <Sliders size={14} /> Policy settings
+              </button>
+            </>
+          )
+        }
+      />
+
+      <div className="local-processing-bar" role="note">
+        <span className="local-processing-badge">
+          <Shield size={13} aria-hidden="true" />
+          <span>LOCAL PROCESSING</span>
+        </span>
+        <span id="analysis-privacy" className="local-processing-copy">
+          Analysis executes locally in this browser tab. Your password is never sent to a server.
+        </span>
       </div>
 
-      <div className="analysis-two-col-layout">
-        {/* Left Column: Form & Inspection */}
-        <div className="analysis-left-col">
-          <section className="work-card candidate-card">
-            <div className="card-title-row">
-              <div className="title-with-icon">
-                <Search size={16} className="title-icon-blue" />
-                <h2>Candidate Inspection</h2>
-              </div>
-              <span className="privacy-status-badge">
-                <Lock size={12} /> Browser-Only (Private)
-              </span>
-            </div>
+      <SecurityGuardianScene
+        hasInput={Boolean(password)}
+        inputLength={codePoints}
+        score={analysisState.result?.score ?? null}
+        entropyBits={
+          analysisState.result
+            ? Math.log2(Math.max(1, analysisState.result.estimatedGuesses))
+            : null
+        }
+        weaknessCount={analysisState.result?.findings.length ?? 0}
+        topWeaknessLabel={analysisState.result?.findings[0]?.pattern ?? null}
+        isTyping={isTyping}
+      />
 
-            <label className="field-label" htmlFor="analysis-candidate">
-              Password candidate
-            </label>
-            <div className="password-field candidate-field">
-              <input
-                id="analysis-candidate"
-                type={visible ? "text" : "password"}
-                value={password}
-                onChange={(event) => {
-                  onPasswordChange(event.currentTarget.value);
-                  setHibpResult(null);
-                }}
-                placeholder="Enter a password to analyze..."
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={512}
-                aria-describedby="analysis-privacy"
-              />
+      {/* Middle Row: 2-Column Input & Strength Arc Gauge */}
+      <div className="intel-top-bento">
+        <section className="work-card candidate-card">
+          <div className="card-title-row">
+            <div className="title-with-icon">
+              <Lock size={15} className="title-icon-blue" aria-hidden="true" />
+              <h2>Password to analyze</h2>
+            </div>
+            <span className="subtle-text tabular">{codePoints} / 256</span>
+          </div>
+
+          <div className="password-field candidate-field">
+            <input
+              id="analysis-candidate"
+              type={visible ? "text" : "password"}
+              value={password}
+              onChange={(event) => {
+                onPasswordChange(event.currentTarget.value);
+                setExportNotice("");
+              }}
+              placeholder="Type or paste a password to analyze..."
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={512}
+              aria-label="Password to analyze"
+              aria-describedby="analysis-privacy"
+            />
+            <button
+              className="field-icon-button"
+              type="button"
+              onClick={onToggleVisible}
+              aria-label={visible ? "Mask password" : "Show password"}
+            >
+              {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+            {password && (
               <button
                 className="field-icon-button"
                 type="button"
-                onClick={onToggleVisible}
-                aria-label={visible ? "Mask example" : "Show example"}
+                onClick={() => {
+                  setExportNotice("");
+                  onClear();
+                }}
+                aria-label="Clear password"
               >
-                {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                <Trash2 size={15} />
               </button>
-              {password && (
-                <button
-                  className="field-icon-button"
-                  type="button"
-                  onClick={handleClearAll}
-                  aria-label="Clear example"
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
-            </div>
+            )}
+          </div>
 
-            <div className="input-meta">
-              <span>{codePoints} / 256 characters</span>
-              <span id="analysis-privacy">Analysis executes locally in this browser tab.</span>
+          {/* Inline Character Profile Chips (matching reference) */}
+          <div className="inline-anatomy-strip">
+            <div className="inline-char-pills">
+              <span className={`char-pill ${analysisState.result?.characterProfile.hasUppercase ? "is-on" : ""}`}>
+                {analysisState.result?.characterProfile.hasUppercase ? <Check size={12} /> : null} Uppercase
+              </span>
+              <span className={`char-pill ${analysisState.result?.characterProfile.hasLowercase ? "is-on" : ""}`}>
+                {analysisState.result?.characterProfile.hasLowercase ? <Check size={12} /> : null} Lowercase
+              </span>
+              <span className={`char-pill ${analysisState.result?.characterProfile.hasNumber ? "is-on" : ""}`}>
+                {analysisState.result?.characterProfile.hasNumber ? <Check size={12} /> : null} Digit
+              </span>
+              <span className={`char-pill ${analysisState.result?.characterProfile.hasSymbol ? "is-on" : ""}`}>
+                {analysisState.result?.characterProfile.hasSymbol ? <Check size={12} /> : null} Symbol
+              </span>
             </div>
+            <span className={`char-pill length-pill ${codePoints >= 15 ? "is-on" : ""}`}>
+              Length: <strong className="tabular">{codePoints}</strong>
+            </span>
+          </div>
 
-            {/* Compact Your Privacy Notice */}
-            <div className="compact-privacy-box">
-              <Shield size={16} className="privacy-shield-icon" />
-              <div>
-                <strong>Your Privacy</strong>
-                <p>Password analysis runs entirely in this browser. Your password is never sent to any server or stored on disk.</p>
-              </div>
+          {!password && (
+            <div className="sample-pills-row" aria-label="Try synthetic sample passwords">
+              <span className="sample-pills-label">Try synthetic sample:</span>
+              <button type="button" className="sample-pill" onClick={() => onPasswordChange("qwerty")}>
+                qwerty
+              </button>
+              <button type="button" className="sample-pill" onClick={() => onPasswordChange("Summer2026!")}>
+                Summer2026!
+              </button>
+              <button type="button" className="sample-pill" onClick={() => onPasswordChange("correct-horse-battery-staple")}>
+                correct-horse-battery-staple
+              </button>
             </div>
-          </section>
+          )}
 
-          {/* 3-Tile 'How the analysis works' Card matching Reference 2 */}
-          <section className="work-card analysis-method-card">
-            <div className="card-title-row">
+          {exportNotice && (
+            <p className="inline-alert success-alert" role="status">
+              <Check size={14} /> {exportNotice}
+            </p>
+          )}
+        </section>
+
+        {/* Right Middle: Password Strength Semi-Circular Arc Gauge + Metrics */}
+        <section className="work-card strength-bento-card" aria-live="polite">
+          <div className="card-title-row">
+            <div>
+              <span className="eyebrow">PATTERN-AWARE ESTIMATE</span>
               <div className="title-with-icon">
-                <Layers size={16} className="title-icon-blue" />
-                <h2>How the analysis works</h2>
+                <ShieldCheck size={16} className="title-icon-blue" aria-hidden="true" />
+                <h2>Password Strength</h2>
               </div>
             </div>
-            <div className="method-three-tiles">
-              <div className="method-tile">
-                <div className="method-tile-icon-box">
-                  <Zap size={15} />
-                </div>
-                <strong>Pattern Matching</strong>
-                <p>Detects dictionary words, repeats, sequences, keyboard paths and common substitutions.</p>
-              </div>
-              <div className="method-tile">
-                <div className="method-tile-icon-box">
-                  <Database size={15} />
-                </div>
-                <strong>Local Blocklist</strong>
-                <p>Checks against a curated list of common passwords (~1,000 entries).</p>
-              </div>
-              <div className="method-tile">
-                <div className="method-tile-icon-box">
-                  <Sliders size={15} />
-                </div>
-                <strong>Model & Limits</strong>
-                <p>Powered by zxcvbn-ts with industry-aligned heuristics and configurable limits.</p>
-              </div>
-            </div>
-          </section>
-        </div>
+            {analysisState.result && (
+              <span className="subtle-text">
+                {analysisState.result.estimator.name} {analysisState.result.estimator.version}
+              </span>
+            )}
+          </div>
 
-        {/* Right Column: Dynamic Strength Panel or Visual Process Empty State */}
-        <div className="analysis-right-col">
-          <StrengthPanel
-            result={analysisState.result}
-            blocklist={analysisState.blocklist}
-            hibp={hibpResult}
-            hibpBusy={hibpBusy}
-            onCheckHibp={() => void handleCheckHibp()}
-            error={analysisState.error}
-          />
-        </div>
+          {(() => {
+            const res = analysisState.result;
+            const entropyBits = res ? Math.log2(Math.max(1, res.estimatedGuesses)) : 0;
+            const pct = res ? Math.min(100, Math.max(4, Math.round((entropyBits / 90) * 100))) : 0;
+            const arcLen = 157; // pi * r (r=50)
+            const dashOffset = arcLen - (pct / 100) * arcLen;
+            const complexity = !res
+              ? "Standby"
+              : res.score >= 3
+                ? "High"
+                : res.score === 2
+                  ? "Moderate"
+                  : "Low";
+            const bandLabel = res ? res.band.replaceAll("_", " ") : "Standby";
+            return (
+              <div className="strength-arc-layout">
+                <div className={`semi-arc-gauge ${res ? `band-${res.band}` : "band-idle"}`}>
+                  <svg viewBox="0 0 130 78" className="semi-arc-svg" role="img" aria-label={res ? `Strength ${pct}% (${bandLabel})` : "Ready for on-device analysis"}>
+                    <defs>
+                      <linearGradient id="arcGlowGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="currentColor" stopOpacity="0.82" />
+                        <stop offset="100%" stopColor="currentColor" stopOpacity="1" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M 15 66 A 50 50 0 0 1 115 66"
+                      fill="none"
+                      stroke="var(--border-strong)"
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 15 66 A 50 50 0 0 1 115 66"
+                      fill="none"
+                      stroke="url(#arcGlowGrad)"
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray={arcLen}
+                      strokeDashoffset={dashOffset}
+                      className="semi-arc-progress"
+                    />
+                  </svg>
+                  <div className="semi-arc-center">
+                    <strong className="tabular">{res ? `${pct}%` : "0%"}</strong>
+                    <span className="arc-band-pill">{bandLabel}</span>
+                  </div>
+                </div>
+
+                <div className="strength-metric-stack">
+                  <div className="metric-pill-row">
+                    <span>Estimated entropy</span>
+                    <strong className="tabular">{res ? `≈ ${entropyBits.toFixed(1)} bits` : "— bits"}</strong>
+                  </div>
+                  <div className="metric-pill-row">
+                    <span>Estimated guesses</span>
+                    <strong className="tabular">
+                      {res ? `≈ ${formatCompactGuesses(res.estimatedGuesses)}${res.isGuessesBounded ? "+" : ""}` : "—"}
+                    </strong>
+                  </div>
+                  <div className="metric-pill-row">
+                    <span>Complexity</span>
+                    <strong>{complexity}</strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {analysisState.error && (
+            <div className="inline-alert error-alert" role="alert">
+              <AlertTriangle size={15} /> {analysisState.error}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Bottom Row: 3-Column Bento (Analysis Findings · Policy Evaluation · Recommendations) */}
+      <div className="intel-bottom-bento">
+        {/* 1. Analysis Findings */}
+        <section className="work-card">
+          <div className="card-title-row">
+            <div className="title-with-icon">
+              <Search size={15} className="title-icon-blue" aria-hidden="true" />
+              <h2>Analysis Findings</h2>
+            </div>
+            {analysisState.result && (
+              <span className="subtle-text tabular">
+                {analysisState.result.findings.length} alert(s)
+              </span>
+            )}
+          </div>
+
+          {analysisState.blocklist?.state === "found_in_local_list" && (
+            <div className="inline-alert error-alert" role="alert">
+              <ShieldAlert size={16} />
+              <span>{analysisState.blocklist.message}</span>
+            </div>
+          )}
+
+          {analysisState.result ? (
+            analysisState.result.findings.length > 0 ? (
+              <ul className="finding-list">
+                {analysisState.result.findings.map((finding) => (
+                  <li key={finding.id}>
+                    <span className={`finding-mark ${finding.severity}`} />
+                    <span>
+                      <strong>{finding.pattern}</strong>
+                      <small>{finding.explanation}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul className="bento-check-list">
+                <li><Check size={14} className="check-ok" /> Sufficient length ({codePoints} code points)</li>
+                <li><Check size={14} className="check-ok" /> No common dictionary or keyboard patterns detected</li>
+                <li><Check size={14} className="check-ok" /> Not matched in local common-password blocklist</li>
+              </ul>
+            )
+          ) : (
+            <ul className="bento-check-list standby-list">
+              <li><span className="check-dot" /> <span>Length &amp; character diversity diagnostics</span></li>
+              <li><span className="check-dot" /> <span>Dictionary, keyboard &amp; date pattern checks</span></li>
+              <li><span className="check-dot" /> <span>Local common-password blocklist screening</span></li>
+            </ul>
+          )}
+        </section>
+
+        {/* 2. Policy Evaluation */}
+        <section className="work-card">
+          <div className="card-title-row">
+            <div className="title-with-icon">
+              <ShieldCheck size={15} className="title-icon-blue" aria-hidden="true" />
+              <h2>Policy Evaluation</h2>
+            </div>
+            {analysisState.policy && (
+              <span className={`status-tag policy-${analysisState.policy.overall}`}>
+                {analysisState.policy.checks.filter((c) => c.state === "pass").length} /{" "}
+                {analysisState.policy.checks.length}
+              </span>
+            )}
+          </div>
+
+          <label className="field-label" htmlFor="analysis-policy-select">
+            Active profile
+            <select
+              id="analysis-policy-select"
+              value={policyId}
+              onChange={(event) => onPolicyChange?.(event.currentTarget.value as PolicyId)}
+            >
+              {POLICIES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {analysisState.policy ? (
+            <ul className="bento-check-list">
+              {analysisState.policy.checks.map((check) => (
+                <li key={check.id}>
+                  <span className={`check-dot state-${check.state}`} />
+                  <span>
+                    <strong>{check.label}</strong>
+                    <small>{check.rationale}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="bento-check-list standby-list">
+              <li><span className="check-dot" /> <span>Minimum length threshold ({policyId === "modern_single_factor" ? "15+" : "8+"})</span></li>
+              <li><span className="check-dot" /> <span>Whole-value blocklist screening</span></li>
+              <li><span className="check-dot" /> <span>NIST SP 800-63B-4 alignment check</span></li>
+            </ul>
+          )}
+        </section>
+
+        {/* 3. Recommendations & Secret-Free Export */}
+        <section className="work-card">
+          <div className="card-title-row">
+            <div className="title-with-icon">
+              <Zap size={15} className="title-icon-blue" aria-hidden="true" />
+              <h2>Recommendations</h2>
+            </div>
+          </div>
+
+          {analysisState.result ? (
+            <>
+              {analysisState.result.suggestions.length > 0 ? (
+                <ul className="suggestion-list">
+                  {analysisState.result.suggestions.map((suggestion) => (
+                    <li key={suggestion}>{suggestion}</li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="bento-check-list">
+                  <li><Check size={14} className="check-ok" /> Strong structure detected against local heuristics</li>
+                  <li><Check size={14} className="check-ok" /> Store in a password manager and keep unique per account</li>
+                  <li><Check size={14} className="check-ok" /> Pair with phishing-resistant MFA (Passkeys / WebAuthn)</li>
+                </ul>
+              )}
+
+              <div className="card-actions-row">
+                <button type="button" className="secondary-button" onClick={() => handleExport("json")}>
+                  <Download size={14} /> Export secret-free JSON
+                </button>
+                <button type="button" className="secondary-button" onClick={() => handleExport("csv")}>
+                  <Download size={14} /> Export secret-free CSV
+                </button>
+              </div>
+            </>
+          ) : (
+            <ul className="bento-check-list standby-list">
+              <li><span className="check-dot" /> <span>100% client-side execution · zero telemetry</span></li>
+              <li><span className="check-dot" /> <span>Store unique credentials in a password manager</span></li>
+              <li><span className="check-dot" /> <span>Export secret-free JSON/CSV reports after analysis</span></li>
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -554,7 +892,7 @@ export function PolicyPage({
     <>
       <PageHeading
         eyebrow="INDEPENDENT COMPLIANCE CHECKS"
-        title="Policy Checker"
+        title="Policy Evaluator"
         description="Evaluate concrete organizational and standard rules separately from guessability estimates. Modern standards emphasize length over character composition."
       />
       <div className="feature-stack">
@@ -589,6 +927,11 @@ export function PolicyPage({
             </button>
           </div>
           {selectedPolicy && <PolicyDetails result={selectedPolicy} />}
+          <PolicyBlueprint
+            policyId={policyId}
+            result={selectedPolicy}
+            hasPassword={Boolean(password)}
+          />
           {comparisonState.error && (
             <div className="inline-alert error-alert" role="alert">
               <AlertTriangle size={15} />
@@ -755,6 +1098,7 @@ export function ReusePage({
                   value={sample}
                   onChange={(value) => update(index, value)}
                   maxLength={128}
+                  hidePrivacyNote
                 />
               ))}
             </div>
@@ -805,6 +1149,14 @@ export function ReusePage({
           </div>
           {result ? (
             <div className="reuse-results" aria-live="polite">
+              <ReuseObservatoryGraph
+                entryCount={visibleEntries.length}
+                entryLabels={visibleEntries.map((item) => ({
+                  label: `Example ${item.index + 1}`,
+                  length: Array.from(item.value).length,
+                }))}
+                result={result}
+              />
               <div className="reuse-summary">
                 <div>
                   <strong>{result.exactDuplicateGroups.length}</strong>
@@ -944,13 +1296,14 @@ export function GeneratorPage({
               <span className="eyebrow">GENERATION PROFILE</span>
               <h2>Configure output</h2>
             </div>
-            <Sparkles size={18} className="accent-icon" />
+            <Dices size={18} className="accent-icon" />
           </div>
 
-          <fieldset className="segmented-control">
+          <fieldset className="segmented-control animated-segmented">
             <legend>Generation mode</legend>
             <label className={mode === "random" ? "selected" : ""}>
               <input
+                className="sr-only"
                 type="radio"
                 name="generation-mode"
                 value="random"
@@ -961,10 +1314,12 @@ export function GeneratorPage({
                   setGeneratedAnalysis(null);
                 }}
               />
-              Random password
+              <Dices size={14} aria-hidden="true" />
+              <span>Random password</span>
             </label>
             <label className={mode === "passphrase" ? "selected" : ""}>
               <input
+                className="sr-only"
                 type="radio"
                 name="generation-mode"
                 value="passphrase"
@@ -975,7 +1330,8 @@ export function GeneratorPage({
                   setGeneratedAnalysis(null);
                 }}
               />
-              Passphrase
+              <BookOpen size={14} aria-hidden="true" />
+              <span>Passphrase</span>
             </label>
           </fieldset>
 
@@ -1082,6 +1438,17 @@ export function GeneratorPage({
         </section>
 
         <section className="work-card generated-output-card">
+          <FoundryChamber
+            mode={mode}
+            length={length}
+            wordCount={wordCount}
+            separator={separator}
+            excludeAmbiguous={excludeAmbiguous}
+            sets={sets}
+            hasGenerated={Boolean(generated)}
+            theoreticalBits={generated?.theoreticalSelectionBits ?? null}
+            score={generatedAnalysis?.score ?? null}
+          />
           <div className="card-title-row">
             <div>
               <span className="eyebrow">EPHEMERAL OUTPUT</span>
