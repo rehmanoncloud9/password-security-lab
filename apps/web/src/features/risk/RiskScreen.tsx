@@ -1,0 +1,173 @@
+import { lazy, useMemo, useState } from "react";
+import {
+  ACCOUNT_CATEGORIES,
+  assessRisk,
+  compareRiskReduction,
+  generatePassword,
+  riskBandFromScore,
+  type AccountCategory,
+} from "@psa/core";
+import { Safe3D } from "../../components/ui/Safe3D";
+import { AlertIcon, ArrowRightIcon, CheckIcon, CriticalIcon } from "../../components/ui/Icons";
+
+const Risk3D = lazy(() => import("../../components/3d/RiskScene"));
+
+export function RiskScreen({
+  password,
+  onNavigate,
+}: {
+  password: string;
+  onNavigate: (screenId: string) => void;
+}) {
+  const [category, setCategory] = useState<AccountCategory>("banking");
+  const [samplePw, setSamplePw] = useState("Password1!");
+  const [tab, setTab] = useState<"summary" | "matrix" | "controls">("summary");
+  const activePw = password || samplePw;
+
+  const [improvedExample] = useState(
+    () => generatePassword({ mode: "passphrase", wordCount: 6, separator: "-" }).password,
+  );
+
+  const assessment = useMemo(() => assessRisk(activePw, category), [activePw, category]);
+  const comparison = useMemo(
+    () => compareRiskReduction(activePw, improvedExample, category),
+    [activePw, improvedExample, category],
+  );
+  const tone = assessment.riskBand === "Low" ? "green" : assessment.riskBand === "Moderate" ? "amber" : "red";
+
+  return (
+    <section aria-labelledby="h-risk" className="cockpit">
+      <div className="cockpit-panel">
+        <div className="cockpit-body">
+          <div>
+            <span className="eyebrow">05 · Assess Risk</span>
+            <h1 id="h-risk">Risk = Likelihood x Impact</h1>
+            <p className="lead">Connect credential strength to real account consequences.</p>
+          </div>
+
+          {!password && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {["Password1!", "Summer2024!", "kT9#vQ2$mZx7!pLw"].map((s) => (
+                <button key={s} type="button" className="ghost" style={{ padding: "4px 9px", fontSize: "0.76rem" }} onClick={() => setSamplePw(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="segmented" role="group" aria-label="Account category">
+            {(Object.values(ACCOUNT_CATEGORIES) as Array<typeof ACCOUNT_CATEGORIES[AccountCategory]>).map((cat) => (
+              <button key={cat.id} type="button" className={category === cat.id ? "on" : undefined} onClick={() => setCategory(cat.id)}>
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="score-hero">
+            <div className="score-main">
+              <strong>{assessment.riskScore}</strong>
+              <span>/ 25</span>
+            </div>
+            <span className="tag" data-tone={tone}>
+              {tone === "green" ? <CheckIcon size={13} /> : tone === "amber" ? <AlertIcon size={13} /> : <CriticalIcon size={13} />}
+              {assessment.riskBand} Risk
+            </span>
+          </div>
+
+          <div className="segmented" role="tablist" aria-label="Risk views">
+            {(
+              [
+                ["summary", "Risk Report"],
+                ["matrix", "5x5 Grid"],
+                ["controls", "Controls"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "on" : undefined} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "summary" && (
+            <div className="cockpit-body" style={{ gap: 8 }}>
+              <dl className="facts">
+                <div><dt>Likelihood</dt><dd>{assessment.likelihoodLabel}</dd></div>
+                <div><dt>Impact</dt><dd>{assessment.impactLabel}</dd></div>
+              </dl>
+              <div className="card-subtle" style={{ display: "grid", gap: 4, fontSize: "0.82rem" }}>
+                <div><strong>Asset:</strong> {assessment.asset}</div>
+                <div><strong>Vulnerability:</strong> {assessment.vulnerability}</div>
+              </div>
+              <div className="card-subtle num" style={{ fontSize: "0.82rem" }}>
+                Improving this credential reduces Risk Score from <strong>{comparison.before.riskScore}</strong> to{" "}
+                <strong>{comparison.after.riskScore}</strong> ({comparison.reductionPercent}% reduction).
+              </div>
+            </div>
+          )}
+
+          {tab === "matrix" && (
+            <div className="matrix-grid" role="img" aria-label="5 by 5 risk matrix">
+              <div className="matrix-axis">L\I</div>
+              {[1, 2, 3, 4, 5].map((i) => <div key={i} className="matrix-axis num">I{i}</div>)}
+              {[5, 4, 3, 2, 1].map((l) => (
+                <div key={l} style={{ display: "contents" }}>
+                  <div className="matrix-axis num">L{l}</div>
+                  {[1, 2, 3, 4, 5].map((imp) => {
+                    const val = l * imp;
+                    const band = riskBandFromScore(val);
+                    const active = l === assessment.likelihood && imp === assessment.impact;
+                    return (
+                      <div key={`${l}-${imp}`} className="matrix-cell" data-band={band} data-active={active ? "true" : undefined}>
+                        {val}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === "controls" && (
+            <ul className="findings">
+              {assessment.controls.map((c) => (
+                <li key={c.id} style={{ background: "var(--surface-subtle)" }}>
+                  <b>{c.title}</b>
+                  <span className="note">{c.detail}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <p className="note" style={{ fontSize: "0.76rem" }}>{assessment.disclaimer}</p>
+        </div>
+
+        <div className="story-footer">
+          <span className="note">Step 5 of 6 · Generate a safer credential</span>
+          <button type="button" className="primary" onClick={() => onNavigate("improve")}>
+            Improve Password <ArrowRightIcon />
+          </button>
+        </div>
+      </div>
+
+      <div className="cockpit-stage" role="img" aria-label="3D Extruded 5x5 Risk Terrain">
+        <div className="stage-canvas">
+          <Safe3D fallback={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><span className="num">Risk {assessment.riskScore}/25 ({assessment.riskBand})</span></div>}>
+            <Risk3D
+              likelihood={assessment.likelihood}
+              impact={assessment.impact}
+              afterLikelihood={comparison.after.likelihood}
+            />
+          </Safe3D>
+        </div>
+        <div className="stage-hud-top">
+          <div className="hud-chip"><strong>3D 5x5 Risk Terrain · {assessment.categoryLabel}</strong></div>
+          <div className="hud-chip num">Now <strong>{comparison.before.riskScore}</strong> · After <strong>{comparison.after.riskScore}</strong></div>
+        </div>
+        <div className="stage-hud-bottom">
+          <div className="hud-chip">White diamond marks current risk · Green ring marks after-improvement target</div>
+          <div className="hud-chip">Drag to rotate</div>
+        </div>
+      </div>
+    </section>
+  );
+}

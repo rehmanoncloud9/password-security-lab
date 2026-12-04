@@ -1,0 +1,269 @@
+import { lazy, useMemo, useRef, useState } from "react";
+import {
+  ATTACK_CHARSETS,
+  DEMO_ATTACK_TARGETS,
+  MAX_BRUTE_FORCE_ATTEMPTS,
+  computeSearchSpace,
+  runBruteForceAttack,
+  runDictionaryAttack,
+  runPatternAttack,
+  type AttackCharset,
+  type AttackMode,
+  type AttackResult,
+} from "@psa/core";
+import { Safe3D } from "../../components/ui/Safe3D";
+import { Vault2DFallback } from "../../components/ui/VisualFallbacks";
+import { ArrowRightIcon, CheckIcon, CriticalIcon, LockIcon } from "../../components/ui/Icons";
+import type { VaultState } from "../../components/3d/VaultAttackScene";
+
+const VaultAttack = lazy(() => import("../../components/3d/VaultAttackScene"));
+
+function executeBoundedSync(mode: AttackMode, target: string, charset: AttackCharset, maxAttempts: number): AttackResult {
+  if (mode === "dictionary") return runDictionaryAttack(target, { maxAttempts });
+  if (mode === "pattern") return runPatternAttack(target);
+  return runBruteForceAttack(target, { charset, maxAttempts });
+}
+
+function runInWorker(
+  mode: AttackMode,
+  target: string,
+  charset: AttackCharset,
+  maxAttempts: number,
+  onProgress: (attempts: number) => void,
+  workerRef: React.MutableRefObject<Worker | null>,
+): Promise<AttackResult> {
+  if (typeof Worker === "undefined") {
+    return Promise.resolve(executeBoundedSync(mode, target, charset, maxAttempts));
+  }
+  return new Promise((resolve) => {
+    try {
+      workerRef.current?.terminate();
+      const w = new Worker(new URL("../../workers/attackWorker.ts", import.meta.url), { type: "module" });
+      workerRef.current = w;
+      const id = Date.now();
+      w.onmessage = (e: MessageEvent<{ type: string; attempts?: number; result?: AttackResult }>) => {
+        if (e.data.type === "progress" && typeof e.data.attempts === "number") {
+          onProgress(e.data.attempts);
+        } else if (e.data.type === "done" && e.data.result) {
+          w.terminate();
+          workerRef.current = null;
+          resolve(e.data.result);
+        }
+      };
+      w.onerror = () => {
+        w.terminate();
+        workerRef.current = null;
+        resolve(executeBoundedSync(mode, target, charset, maxAttempts));
+      };
+      w.postMessage({ id, mode, target, charset, maxAttempts });
+    } catch {
+      resolve(executeBoundedSync(mode, target, charset, maxAttempts));
+    }
+  });
+}
+
+export function AttackScreen({
+  password,
+  onNavigate,
+}: {
+  password: string;
+  onNavigate?: (screenId: string) => void;
+}) {
+  const [mode, setMode] = useState<AttackMode>("dictionary");
+  const [charset, setCharset] = useState<AttackCharset>("lower-digits");
+  const [maxAttempts, setMaxAttempts] = useState(60_000);
+  const [targetChoice, setTargetChoice] = useState<string>(password ? "current" : DEMO_ATTACK_TARGETS[0]!.id);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareTargetId, setCompareTargetId] = useState<string>(DEMO_ATTACK_TARGETS[4]!.id);
+
+  const [running, setRunning] = useState(false);
+  const [liveAttempts, setLiveAttempts] = useState(0);
+  const [resultA, setResultA] = useState<AttackResult | null>(null);
+  const [resultB, setResultB] = useState<AttackResult | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+
+  const resolvedChoice = targetChoice === "current" && !password ? DEMO_ATTACK_TARGETS[0]!.id : targetChoice;
+  const targetA =
+    resolvedChoice === "current"
+      ? password
+      : DEMO_ATTACK_TARGETS.find((t) => t.id === resolvedChoice)?.value ?? "123456";
+  const targetB =
+    compareTargetId === "current" && password
+      ? password
+      : DEMO_ATTACK_TARGETS.find((t) => t.id === compareTargetId)?.value ?? "kT9#vQ2$mZx7!pLw";
+
+  const spacePreview = useMemo(
+    () => computeSearchSpace(ATTACK_CHARSETS[charset].chars.length, Array.from(targetA).length),
+    [charset, targetA],
+  );
+
+  const vaultState: VaultState = running ? "probing" : !resultA ? "idle" : resultA.matched ? "breached" : "resisted";
+
+  const handleLaunch = async () => {
+    setRunning(true);
+    setLiveAttempts(0);
+    setResultB(null);
+    const resA = await runInWorker(
+      mode,
+      targetA,
+      charset,
+      mode === "dictionary" ? 5000 : maxAttempts,
+      (attempts) => setLiveAttempts(attempts),
+      workerRef,
+    );
+    setResultA(resA);
+    if (compareMode) {
+      const resB = await runInWorker(mode, targetB, charset, mode === "dictionary" ? 5000 : maxAttempts, () => {}, workerRef);
+      setResultB(resB);
+    }
+    setRunning(false);
+  };
+
+  return (
+    <section aria-labelledby="h-attacks" className="cockpit">
+      <div className="cockpit-panel">
+        <div className="cockpit-body">
+          <div>
+            <span className="eyebrow">03 · Simulate Attack</span>
+            <h1 id="h-attacks">Test against the vault</h1>
+            <p className="lead">Bounded local Web Worker simulations against toy or in-memory targets.</p>
+          </div>
+
+          <div className="segmented" role="group" aria-label="Attack mode">
+            {(
+              [
+                ["dictionary", "Dictionary"],
+                ["brute-force", "Brute-force"],
+                ["pattern", "Pattern"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={mode === id ? "on" : undefined}
+                onClick={() => { setMode(id); setResultA(null); setResultB(null); }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label htmlFor="attack-target" className="eyebrow">Target credential</label>
+            <select
+              id="attack-target"
+              className="select-input"
+              value={resolvedChoice}
+              onChange={(e) => { setTargetChoice(e.target.value); setResultA(null); setResultB(null); }}
+            >
+              {password && <option value="current">Current in-memory password ({Array.from(password).length} chars)</option>}
+              {DEMO_ATTACK_TARGETS.map((t) => (
+                <option key={t.id} value={t.id}>{t.label}: {t.value}</option>
+              ))}
+            </select>
+          </div>
+
+          {mode === "brute-force" && (
+            <div className="card-subtle" style={{ display: "grid", gap: 8 }}>
+              <label htmlFor="bf-charset" className="eyebrow" style={{ marginBottom: 0 }}>Charset N &amp; Bounded Cap</label>
+              <select
+                id="bf-charset"
+                className="select-input"
+                value={charset}
+                onChange={(e) => setCharset(e.target.value as AttackCharset)}
+              >
+                {Object.entries(ATTACK_CHARSETS).map(([k, info]) => (
+                  <option key={k} value={k}>{info.label} (N={info.chars.length})</option>
+                ))}
+              </select>
+              <label style={{ fontSize: "0.8rem" }}>
+                Max attempts: <strong className="num">{maxAttempts.toLocaleString("en-US")}</strong>
+                <input type="range" min={10_000} max={MAX_BRUTE_FORCE_ATTEMPTS} step={10_000} value={maxAttempts} onChange={(e) => setMaxAttempts(+e.target.value)} />
+              </label>
+              <span className="note num">N^L = {spacePreview.scientific} ≈ {spacePreview.exact}</span>
+            </div>
+          )}
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem", cursor: "pointer" }}>
+            <input type="checkbox" checked={compareMode} onChange={(e) => setCompareMode(e.target.checked)} />
+            Compare two targets side-by-side
+          </label>
+
+          {compareMode && (
+            <select
+              aria-label="Comparison target B"
+              className="select-input"
+              value={compareTargetId}
+              onChange={(e) => setCompareTargetId(e.target.value)}
+            >
+              {password && <option value="current">Current in-memory password</option>}
+              {DEMO_ATTACK_TARGETS.map((t) => (
+                <option key={t.id} value={t.id}>Target B: {t.value}</option>
+              ))}
+            </select>
+          )}
+
+          <button type="button" className="primary" onClick={handleLaunch} disabled={running}>
+            <LockIcon size={15} />
+            {running ? `Testing (${liveAttempts.toLocaleString("en-US")})...` : "Run bounded simulation"}
+          </button>
+
+          {resultA && (
+            <div className="card-subtle" style={{ display: "grid", gap: 8 }} aria-live="polite">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <strong>{resultA.matched ? "Target Matched" : "Target Resisted"}</strong>
+                <span className="tag" data-tone={resultA.matched ? "red" : "green"}>
+                  {resultA.matched ? <CriticalIcon size={12} /> : <CheckIcon size={12} />}
+                  {resultA.difficultyLabel}
+                </span>
+              </div>
+              <dl className="facts">
+                <div><dt>Attempts</dt><dd>{resultA.attempts.toLocaleString("en-US")}</dd></div>
+                <div><dt>Search Space</dt><dd>{resultA.searchSpaceExact}</dd></div>
+              </dl>
+              <p className="note">{resultA.explanation}</p>
+              {resultB && (
+                <div className="note num" style={{ color: "var(--text)" }}>
+                  <strong>Target B:</strong> {resultB.matched ? "Matched" : "Resisted"} in {resultB.attempts.toLocaleString("en-US")} attempts.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="story-footer">
+          <span className="note">Step 3 of 6 · How servers store it next</span>
+          {onNavigate && (
+            <button type="button" className="primary" onClick={() => onNavigate("storage")}>
+              Storage Lab <ArrowRightIcon />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="cockpit-stage" role="img" aria-label={`3D Vault showing ${vaultState} state`}>
+        <div className="stage-canvas">
+          <Safe3D fallback={<Vault2DFallback state={vaultState} />}>
+            <VaultAttack state={vaultState} mode={mode} />
+          </Safe3D>
+        </div>
+
+        <div className="stage-hud-top">
+          <div className="hud-chip">
+            <strong>Armored Vault · {mode.toUpperCase()}</strong>
+          </div>
+          <div className="hud-chip num">
+            {running ? `${liveAttempts.toLocaleString("en-US")} guesses` : resultA ? `${resultA.attempts.toLocaleString("en-US")} attempts · ${resultA.elapsedMs.toFixed(1)} ms` : "Vault Locked"}
+          </div>
+        </div>
+
+        <div className="stage-hud-bottom">
+          <div className="hud-chip">
+            {resultA ? resultA.sampledGuesses.slice(-4).join(" -> ") : "Bounded local demo (never a GPU benchmark)"}
+          </div>
+          <div className="hud-chip">Drag to rotate</div>
+        </div>
+      </div>
+    </section>
+  );
+}

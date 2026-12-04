@@ -4,13 +4,21 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "../src/app/App";
 
 afterEach(cleanup);
-describe("app shell", () => {
-  it("renders six screens in nav", () => { render(<App />); expect(screen.getAllByRole("link").length).toBe(6); });
-  it("analyzes a weak password and flags it", async () => {
+
+describe("app shell and analyzer", () => {
+  it("renders six workflow screens plus Algorithms in nav", () => {
+    render(<App />);
+    const navLinks = screen.getAllByRole("link").filter((el) => el.closest("nav"));
+    expect(navLinks.length).toBe(7);
+  });
+
+  it("analyzes a weak password and flags it across four stations", async () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText("Password to analyze"), { target: { value: "Password1!" } });
     expect(await screen.findByText(/very weak/i, {}, { timeout: 1500 })).toBeTruthy();
+    expect(screen.getByLabelText("Four analysis stations")).toBeTruthy();
   });
+
   it("hides password by default, show toggles", () => {
     render(<App />);
     const input = screen.getByLabelText("Password to analyze") as HTMLInputElement;
@@ -18,6 +26,7 @@ describe("app shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
     expect(input.type).toBe("text");
   });
+
   it("does not write the password to storage or url", async () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText("Password to analyze"), { target: { value: "CANARY-xyz-123" } });

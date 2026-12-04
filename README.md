@@ -1,45 +1,45 @@
 # Password Security Analyzer
 
-Educational, browser only project for CS-353 Information Security (NUST SEECS). It answers: how secure is my password, why, how could it be attacked, how is it stored safely, and how do I improve it.
+A privacy-first, interactive 3D/2D **Password Security Analyzer** built as a 3rd-semester Information Security project (NUST SEECS). Everything runs **100% locally in browser memory** using TypeScript, React 19, Three.js, Framer Motion, Web Workers, and the Web Crypto API.
 
-## Status (v2 branch)
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Repo audit | done |
-| 2 | Scope lock, cleanup, analyzer, crypto, 2D shell | done |
-| 3 | 3D scanner, SHA-256 fingerprint, avalanche demo | done |
-| 4 | Inspection screen | planned |
-| 5 | Attack simulator (bounded, Web Worker) | planned |
-| 6 | Storage lab | planned |
-| 7 | Risk matrix | planned |
-| 8 | Improvement screen polish | planned |
-| 9 to 11 | Education layer, QA, report and viva pack | planned |
+## Six Connected Screens + Academic Layer
 
-Working now: Analyzer (2D plus lazy 3D scanner and fingerprint, 2D fallback), Improve screen, crypto module, shell with 6 routes.
+1. **Analyzer (`#analyzer`)** — Real-time password input (masked by default), 3D optical scanner (with 2D fallback), theoretical entropy $H = L \times \log_2(N)$ vs. practical rule-based score (0–100), four analysis stations (Length, Character Variety, Common Passwords, Pattern Detection), and live SHA-256 fingerprint + avalanche effect demo.
+2. **Inspection (`#inspection`)** — Interactive per-weakness explorer with visual diagrams, attacker advantage explanations, and one-click local **Apply fix & rescan**.
+3. **Attack Simulator (`#attacks`)** — Web Worker bounded dictionary, brute-force ($N^L$ odometer), and pattern-based attack simulations against toy targets or current in-memory input, with side-by-side target comparison and a 3D vault scene.
+4. **Storage Lab (`#storage`)** — Interactive database leak simulator comparing **Plain text**, **Base64 encoding**, **AES-GCM encryption**, **SHA-256 hashing**, **SHA-256 + Random Salt**, and **PBKDF2-HMAC-SHA256 (beyond syllabus)** across two users sharing the same password.
+5. **Risk Assessment (`#risk`)** — Educational `Risk = Likelihood x Impact` report across account categories (`General`, `Social`, `Email`, `Banking`) plotted on an interactive 5x5 heatmap with Before/After risk reduction.
+6. **Improve (`#improve`)** — Web Crypto CSPRNG password & 7,776-word EFF passphrase generator using unbiased rejection sampling, with Before/After comparison.
+7. **Algorithms & Concepts (`#algorithms`)** — Viva-ready academic breakdown separating **Course Concepts**, **Original Analyzer Logic**, and **Additional Concepts Beyond Syllabus**.
 
-## Scope decisions
-- Browser only. No backend, no analytics, no persistence of passwords.
-- 2D first, 3D (Three.js, react three fiber) added as progressive enhancement for Analyzer, Attacks and Storage lab. 3D is skipped without WebGL or with reduced motion.
-- Tailwind and Framer Motion were deferred. Plain CSS tokens are enough for the shell; Framer Motion arrives with Phase 3.
-- Removed from v1: FastAPI lab, zxcvbn, NIST engine, HIBP, Argon2, bcrypt, Levenshtein, exports, benchmarks. Old docs are kept in `docs-archive-v1/`.
+## Privacy Guarantees
 
-## Algorithms
-| Item | Kind | Where | Tested by |
-|---|---|---|---|
-| SHA-256, salted SHA-256 | course | `packages/core/src/crypto` | FIPS vector "abc", avalanche, salt tests |
-| AES-GCM | course | same | round trip, tamper and wrong key fail |
-| Base64 | encoding, not security | same | round trip |
-| PBKDF2-HMAC-SHA256 | beyond course, repeated HMAC key derivation | same | published vectors, c = 1, 2, 4096 |
-| Entropy H = L x log2(N) | course formula | `rules/analyzer.ts` | formula tests |
-| Pattern rules (repeat, sequence, keyboard, year, leetspeak, common list) | our own rules, not cryptography | same | hard cases |
-| CSPRNG generator, EFF wordlist | course | `generate.ts` | reused from v1 |
+- Zero backend servers; works completely offline.
+- Zero network transmission, zero `localStorage`/`sessionStorage`/cookies, zero `console.*` password logging, and zero `Math.random()`.
+- Enforced automatically by `npm run lint` (`scripts/lint-boundaries.mjs` + `scripts/check-contrast.mjs`) and `npm run test:canary` (`scripts/verify-privacy-canary.mjs`).
 
-Known limitation: a passphrase of common words has high theoretical entropy and is not yet flagged. A word check is planned.
+## Prerequisites & Commands
 
-## Run
-```
+- **Node.js 24.x** and **npm 11.x**
+
+```powershell
 npm ci
-npm run dev        # http://127.0.0.1:5173
-npm test && npm run lint && npm run test:canary
+npm run dev
 ```
-Needs Node 24. License and wordlist provenance are preserved from v1.
+
+Verification suite:
+
+```powershell
+npm run typecheck
+npm test
+npm run lint
+npm run build
+npm run test:canary
+```
+
+## Academic Documentation
+
+- [Algorithms & Complexity](docs/ALGORITHMS-AND-COMPLEXITY.md)
+- [Architecture & Data Flow](docs/ARCHITECTURE-AND-DATA-FLOW.md)
+- [Testing & Privacy Report](docs/TESTING-AND-PRIVACY-REPORT.md)
+- [Viva & 5-Minute Demo Guide](docs/VIVA-AND-DEMO-GUIDE.md)

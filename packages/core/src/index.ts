@@ -1,5 +1,7 @@
 export * from "./rules/analyzer.js";
 export * from "./crypto/index.js";
+export * from "./attacks/index.js";
+export * from "./risk/index.js";
 export {
   generatePassword, secureRandomIndex, buildAlphabet,
   DEFAULT_RANDOM_LENGTH, MIN_RANDOM_LENGTH, MAX_RANDOM_LENGTH,
