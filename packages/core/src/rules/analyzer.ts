@@ -71,7 +71,7 @@ const FAMOUS_PHRASES = new Set(["correcthorsebatterystaple", "correct-horse-batt
 const LEET: Readonly<Record<string, string>> = {
   "@": "a", "4": "a", "3": "e", "1": "i", "!": "i", "0": "o", "$": "s", "5": "s", "7": "t",
 };
-const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"];
+const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890", "1qaz", "2wsx", "3edc", "4rfv", "qazwsx"];
 
 export function charsetSize(pw: string): number {
   let n = 0;
@@ -246,7 +246,7 @@ export function findCommon(pw: string): Finding[] {
     );
     return out;
   }
-  const body = lower.replace(/[^a-z]+$/u, ""); // drop a numeric or symbol tail like 123 or 1!
+  const body = lower.replace(/^[^a-z]+|[^a-z]+$/gu, ""); // drop leading or trailing numeric/symbol runs like ! or 123 or 2024
   const variants = [norm, normalizeLeet(body), body];
   if (variants.some((v) => v.length >= 4 && COMMON.has(v))) {
     out.push(
@@ -418,8 +418,21 @@ export function analyze(pw: string): Report {
   const e = entropy(pw);
   const { findings: wordFindings, separatedWordCount } = findDictionaryWords(pw);
   const isEffPassphrase = separatedWordCount >= 4;
-  const effParts = isEffPassphrase ? pw.toLowerCase().split(/[-_\s.]+/).filter(Boolean) : [];
-  const hasRepeatedWord = isEffPassphrase && new Set(effParts).size < effParts.length;
+  let dupWord = "";
+  let dupStart = 0;
+  if (isEffPassphrase) {
+    const seenWords = new Set<string>();
+    for (const m of pw.toLowerCase().matchAll(/[^-_\s.]+/g)) {
+      const part = m[0];
+      if (seenWords.has(part)) {
+        dupWord = part;
+        dupStart = m.index ?? 0;
+        break;
+      }
+      seenWords.add(part);
+    }
+  }
+  const hasRepeatedWord = dupWord.length > 0;
   const findings = isEffPassphrase
     ? [
         ...(hasRepeatedWord
@@ -427,8 +440,8 @@ export function analyze(pw: string): Report {
               mk(
                 "repeat-block",
                 "medium",
-                effParts[0] ?? "",
-                0,
+                pw.slice(dupStart, dupStart + dupWord.length) || dupWord,
+                dupStart,
                 "A passphrase word appears more than once.",
                 "Choose distinct random words.",
                 "Repeated words slightly reduce effective phrase diversity.",
@@ -447,13 +460,15 @@ export function analyze(pw: string): Report {
         ...wordFindings,
       ];
 
-  // Practical estimate: characters inside a detected pattern are replaced by a flat 6 bits per pattern.
+  // Practical estimate: characters inside a detected pattern are replaced by a flat 6 bits per pattern,
+  // capped by the number of distinct 3-char spans covered so overlapping findings don't inflate bits.
   const covered = new Set<number>();
   for (const f of findings) {
     for (let k = 0; k < f.match.length; k++) covered.add(f.start + k);
   }
   const free = Math.max(0, e.length - covered.size);
-  let practicalBits = free * Math.log2(Math.max(e.charsetSize, 2)) + 6 * findings.length;
+  const patternCredit = findings.length > 0 ? 6 * Math.min(findings.length, Math.max(1, Math.ceil(covered.size / 3))) : 0;
+  let practicalBits = free * Math.log2(Math.max(e.charsetSize, 2)) + patternCredit;
   if (separatedWordCount >= 4 && findings.length === 0) {
     practicalBits = separatedWordCount * Math.log2(EFF_LARGE_WORDLIST.length);
   }

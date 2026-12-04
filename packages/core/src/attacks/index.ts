@@ -53,6 +53,48 @@ export interface AttackResult {
   readonly explanation: string;
 }
 
+export function estimateCrackingTime(charsetSize: number, length: number, guessesPerSecond: number): string {
+  if (!Number.isFinite(charsetSize) || !Number.isFinite(length) || !Number.isFinite(guessesPerSecond) || charsetSize <= 0 || length <= 0 || guessesPerSecond <= 0) {
+    return "< 1 ms";
+  }
+  if (charsetSize === 1) {
+    return guessesPerSecond >= 1000 ? "< 1 ms" : `${(1 / guessesPerSecond).toFixed(2)} seconds`;
+  }
+  // Average exhaustive crack finds target at 50% of N^L search space.
+  const log10Sec = length * Math.log10(charsetSize) + Math.log10(0.5) - Math.log10(guessesPerSecond);
+  if (log10Sec < -3) return "< 1 ms";
+  if (log10Sec < 0) return `${Math.max(1, Math.round(10 ** (log10Sec + 3)))} ms`;
+
+  const SEC_MIN = 60;
+  const SEC_HOUR = 3600;
+  const SEC_DAY = 86400;
+  const SEC_YEAR = 365.25 * SEC_DAY;
+  const SEC_CENTURY = 100 * SEC_YEAR;
+  const AGE_OF_UNIVERSE_YEARS = 13.8e9;
+
+  if (log10Sec < 12) {
+    const sec = 10 ** log10Sec;
+    if (sec < SEC_MIN) return `${sec.toFixed(sec < 10 ? 1 : 0)} seconds`;
+    if (sec < SEC_HOUR) return `${Math.round(sec / SEC_MIN)} minutes`;
+    if (sec < SEC_DAY) return `${Math.round(sec / SEC_HOUR)} hours`;
+    if (sec < SEC_YEAR) return `${Math.round(sec / SEC_DAY)} days`;
+    const years = sec / SEC_YEAR;
+    if (years < 100) return `${Math.round(years)} years`;
+    if (years < 10_000) return `${Math.round(years / 100)} centuries`;
+  }
+
+  const log10Years = log10Sec - Math.log10(SEC_YEAR);
+  if (log10Years > Math.log10(AGE_OF_UNIVERSE_YEARS)) {
+    return "> age of universe";
+  }
+  if (log10Years < 6) {
+    return `${Math.round((10 ** log10Years) / 100).toLocaleString("en-US")} centuries`;
+  }
+  const exp = Math.floor(log10Years);
+  const mantissa = 10 ** (log10Years - exp);
+  return `${mantissa.toFixed(1)} x 10^${exp} years`;
+}
+
 export function computeSearchSpace(n: number, l: number): { exact: string; scientific: string } {
   if (n <= 0 || l <= 0) return { exact: "0", scientific: "0" };
   if (l <= 40) {
@@ -66,6 +108,11 @@ export function computeSearchSpace(n: number, l: number): { exact: string; scien
   const exp = Math.floor(log10);
   const mantissa = 10 ** (log10 - exp);
   return { exact: `${mantissa.toFixed(2)} x 10^${exp}`, scientific: `${n}^${l}` };
+}
+
+function clampAttempts(value: number | undefined, limit: number): number {
+  if (value === undefined || !Number.isFinite(value)) return limit;
+  return Math.max(0, Math.min(Math.floor(value), limit));
 }
 
 function capitalize(s: string): string {
@@ -112,7 +159,7 @@ export function runDictionaryAttack(
   options: { includeVariants?: boolean; maxAttempts?: number; onProgress?: (p: AttackProgress) => void } = {},
 ): AttackResult {
   const start = performance.now();
-  const maxAttempts = Math.min(options.maxAttempts ?? MAX_DICTIONARY_ATTEMPTS, MAX_DICTIONARY_ATTEMPTS);
+  const maxAttempts = clampAttempts(options.maxAttempts, MAX_DICTIONARY_ATTEMPTS);
   const candidates = expandDictionaryCandidates(options.includeVariants !== false, maxAttempts);
   const sampled: string[] = [];
   let attempts = 0;
@@ -164,7 +211,7 @@ export function runPatternAttack(
   // Keyboard walks & common sequences
   const walks = ["qwerty", "qwertyuiop", "asdfgh", "zxcvbn", "1234", "12345", "123456", "12345678", "abcd", "abcdef"];
   const years = ["2020", "2021", "2022", "2023", "2024", "2025", "2026", "1999", "2000"];
-  const tails = ["", "1", "123", "!", "@123", ...years];
+  const tails = ["", "1", "1!", "123", "!", "@123", ...years];
 
   for (const w of walks) {
     for (const t of tails) {
@@ -184,6 +231,7 @@ export function runPatternAttack(
     }
   }
   add("correcthorsebatterystaple");
+  add("correct-horse-battery-staple");
 
   const sampled: string[] = [];
   let attempts = 0;
@@ -229,7 +277,7 @@ export function runBruteForceAttack(
   const n = alphabet.length;
   const targetChars = Array.from(target);
   const l = targetChars.length;
-  const maxAttempts = Math.min(options.maxAttempts ?? MAX_BRUTE_FORCE_ATTEMPTS, MAX_BRUTE_FORCE_ATTEMPTS);
+  const maxAttempts = clampAttempts(options.maxAttempts, MAX_BRUTE_FORCE_ATTEMPTS);
   const space = computeSearchSpace(n, l);
 
   if (l === 0) {

@@ -118,7 +118,7 @@ const LIKELIHOOD_LABELS: Readonly<Record<1 | 2 | 3 | 4 | 5, string>> = {
 };
 
 export function likelihoodFromScore(score: number, hasCriticalFinding: boolean): 1 | 2 | 3 | 4 | 5 {
-  if (hasCriticalFinding || score < 20) return 5;
+  if (hasCriticalFinding || !Number.isFinite(score) || score < 20) return 5;
   if (score < 40) return 4;
   if (score < 60) return 3;
   if (score < 80) return 2;
@@ -126,6 +126,7 @@ export function likelihoodFromScore(score: number, hasCriticalFinding: boolean):
 }
 
 export function riskBandFromScore(riskScore: number): RiskBand {
+  if (!Number.isFinite(riskScore)) return "Critical";
   if (riskScore >= 16) return "Critical";
   if (riskScore >= 10) return "High";
   if (riskScore >= 5) return "Moderate";
@@ -148,6 +149,14 @@ export function assessRisk(password: string, category: AccountCategory): RiskAss
           ? "No predictable patterns or common-list matches detected by the local analyzer."
           : "Moderate length or limited character variety reduces brute-force margin.";
 
+  const prioritizedIds: string[] = [];
+  if (password.length === 0 || report.entropy.length < 14) prioritizedIds.push("length");
+  if (password.length === 0 || report.findings.length > 0) prioritizedIds.push("patterns");
+  const orderedControls = [
+    ...prioritizedIds.map((id) => RECOMMENDED_CONTROLS.find((c) => c.id === id)!).filter(Boolean),
+    ...RECOMMENDED_CONTROLS.filter((c) => !prioritizedIds.includes(c.id)),
+  ];
+
   return {
     category,
     categoryLabel: cat.label,
@@ -161,7 +170,7 @@ export function assessRisk(password: string, category: AccountCategory): RiskAss
     riskScore,
     riskBand: riskBandFromScore(riskScore),
     analyzerScore: report.score,
-    controls: RECOMMENDED_CONTROLS,
+    controls: orderedControls,
     disclaimer:
       "Educational risk model: illustrates Risk = Likelihood x Impact using local analyzer strength and account sensitivity. Formal organizational assessments also evaluate MFA, rate limiting, breach exposure, and threat telemetry.",
   };
@@ -185,3 +194,4 @@ export function compareRiskReduction(
   const reductionPercent = before.riskScore > 0 ? Math.max(0, Math.round((delta / before.riskScore) * 100)) : 0;
   return { before, after, delta, reductionPercent };
 }
+

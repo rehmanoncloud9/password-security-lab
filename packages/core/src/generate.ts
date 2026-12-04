@@ -168,6 +168,9 @@ export function generatePassword(
     }
 
     const separator = options.separator ?? "-";
+    if (typeof separator !== "string" || separator.length > 4) {
+      throw new RangeError("Passphrase separator must be a string of at most 4 characters.");
+    }
     const wordlist = EFF_LARGE_WORDLIST;
     const words = Array.from({ length: count }, () => wordlist[secureRandomIndex(wordlist.length, _testSource)]!);
     const bits = count * Math.log2(wordlist.length);

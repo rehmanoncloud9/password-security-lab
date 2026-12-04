@@ -21,6 +21,7 @@ export const fromHex = (h: string): Uint8Array => {
 /** Cryptographically secure random bytes (never Math.random). */
 export function randomBytes(n: number): Uint8Array {
   if (!Number.isInteger(n) || n < 0 || n > 65536) throw new RangeError("Bad length");
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Web Crypto is unavailable");
   return globalThis.crypto.getRandomValues(new Uint8Array(n));
 }
 export const generateSalt = (bytes = 16): string => toHex(randomBytes(bytes));
@@ -42,6 +43,7 @@ export function bitDifference(aHex: string, bHex: string): number {
 
 export async function pbkdf2Hex(password: string, saltHex: string, iterations: number, bytes = 32): Promise<string> {
   if (!Number.isInteger(iterations) || iterations < 1 || iterations > 2_000_000) throw new RangeError("Bad iteration count");
+  if (!Number.isInteger(bytes) || bytes < 1 || bytes > 1024) throw new RangeError("Bad output length");
   const key = await subtle().importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await subtle().deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: fromHex(saltHex) as BufferSource, iterations }, key, bytes * 8);
   return toHex(bits);
@@ -51,11 +53,16 @@ export const base64Encode = (text: string): string => {
   let s = ""; for (const b of enc.encode(text)) s += String.fromCharCode(b);
   return btoa(s);
 };
-export const base64Decode = (b64: string): string => dec.decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+export const base64Decode = (b64: string): string => {
+  let bin: string;
+  try { bin = atob(b64); } catch { throw new Error("Invalid Base64"); }
+  return dec.decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+};
 
 export interface AesBox { readonly keyHex: string; readonly ivHex: string; readonly ciphertextHex: string }
 export async function aesGcmEncrypt(plaintext: string, keyHex?: string): Promise<AesBox> {
-  const raw = keyHex ? fromHex(keyHex) : randomBytes(32);
+  const raw = keyHex !== undefined ? fromHex(keyHex) : randomBytes(32);
+  if (raw.length !== 32 && raw.length !== 16 && raw.length !== 24) throw new RangeError("AES key must be 128, 192 or 256 bits");
   const iv = randomBytes(12); // fresh 96 bit nonce per message
   const key = await subtle().importKey("raw", raw as BufferSource, "AES-GCM", false, ["encrypt"]);
   const ct = await subtle().encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, enc.encode(plaintext));
