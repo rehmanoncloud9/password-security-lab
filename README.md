@@ -7,7 +7,7 @@ Educational, browser only project for CS-353 Information Security (NUST SEECS). 
 |---|---|---|
 | 1 | Repo audit | done |
 | 2 | Scope lock, cleanup, analyzer, crypto, 2D shell | done |
-| 3 | 3D scanner and hashing machine | planned |
+| 3 | 3D scanner, SHA-256 fingerprint, avalanche demo | done |
 | 4 | Inspection screen | planned |
 | 5 | Attack simulator (bounded, Web Worker) | planned |
 | 6 | Storage lab | planned |
@@ -15,7 +15,7 @@ Educational, browser only project for CS-353 Information Security (NUST SEECS). 
 | 8 | Improvement screen polish | planned |
 | 9 to 11 | Education layer, QA, report and viva pack | planned |
 
-Working now: Analyzer screen, Improve screen (generator), crypto module, shell with 6 routes.
+Working now: Analyzer (2D plus lazy 3D scanner and fingerprint, 2D fallback), Improve screen, crypto module, shell with 6 routes.
 
 ## Scope decisions
 - Browser only. No backend, no analytics, no persistence of passwords.

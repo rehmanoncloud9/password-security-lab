@@ -42,3 +42,12 @@ button { font: inherit; border: 0; border-radius: 999px; padding: 12px 20px; cur
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 footer { padding: 24px 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.stage { height: 260px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); margin-bottom: 16px; overflow: hidden; }
+.stage.small { height: 200px; margin: 12px 0; }
+.hash { margin-top: 40px; } .hash h2 { font-size: 1.6rem; margin: 0 0 12px; }
+.pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; list-style: none; padding: 0; counter-reset: s; }
+.pipeline li { background: var(--surface); border-radius: 14px; padding: 12px 14px; display: grid; gap: 2px; box-shadow: var(--shadow); }
+.pipeline li span { color: var(--text-muted); font-size: .9rem; }
+.digest { display: block; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; background: var(--surface); padding: 14px; border-radius: 12px; }
+.digest .dx { color: var(--red); font-weight: 700; text-decoration: underline; }
+.ok-note { color: var(--text); font-weight: 600; }

@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useState } from "react";
+import { motion, MotionConfig } from "framer-motion";
 import { analyze, type Finding } from "@psa/core";
 import { useDebounced } from "../../hooks/useDebounced";
+import { Safe3D } from "../../components/ui/Safe3D";
+import { HashPanel } from "./HashPanel";
+
+const Scanner = lazy(() => import("../../components/3d/ScannerScene"));
 
 const ICON: Record<Finding["severity"], string> = { critical: "✖", high: "▲", medium: "●", info: "ℹ" };
 
@@ -21,8 +26,10 @@ export function AnalyzerScreen() {
   // Password lives only in this component's memory; cleared on unmount.
   useEffect(() => () => setPw(""), []);
   const r = useMemo(() => (live ? analyze(live) : null), [live]);
+  const bad = useMemo(() => { const b = new Set<number>(); r?.findings.forEach((f) => { for (let i = 0; i < f.match.length; i++) b.add(f.start + i); }); return b; }, [r]);
   const tone = !r ? "idle" : r.score < 40 ? "red" : r.score < 70 ? "amber" : "green";
   return (
+    <MotionConfig reducedMotion="user">
     <section aria-labelledby="h-analyzer">
       <h1 id="h-analyzer">How secure is your password?</h1>
       <p className="lead">Analysis runs in this tab. Nothing is sent, saved or logged.</p>
@@ -32,8 +39,14 @@ export function AnalyzerScreen() {
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} placeholder="Type a password to test" />
         <button type="button" className="ghost" onClick={() => setShow((s) => !s)} aria-pressed={show}>{show ? "Hide" : "Show"}</button>
       </div>
+      <Safe3D>
+        <div className="stage" role="img" aria-label={r ? `Scanner showing a ${r.label} password` : "Scanner waiting for a password"}>
+          <Scanner password={live} tone={tone} badIndexes={bad} />
+        </div>
+      </Safe3D>
       {r && (
-        <div className="result" data-tone={tone} aria-live="polite">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 260, damping: 24 }}
+          className="result" data-tone={tone} aria-live="polite">
           <div className="score"><strong>{r.score}</strong><span>/100</span><em>{tone === "green" ? "✔" : tone === "amber" ? "▲" : "✖"} {r.label}</em></div>
           {show && <Highlighted pw={live} findings={r.findings} />}
           <dl className="facts">
@@ -50,7 +63,9 @@ export function AnalyzerScreen() {
                   <span>{f.explanation}</span><span className="fix">Fix: {f.fix}</span>
                 </li>))}
             </ul>)}
-        </div>)}
+        </motion.div>)}
+      <HashPanel password={live} />
     </section>
+    </MotionConfig>
   );
 }
