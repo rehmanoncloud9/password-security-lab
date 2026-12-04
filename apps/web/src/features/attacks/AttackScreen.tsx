@@ -1,9 +1,11 @@
-import { lazy, useMemo, useRef, useState } from "react";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   ATTACK_CHARSETS,
   DEMO_ATTACK_TARGETS,
   MAX_BRUTE_FORCE_ATTEMPTS,
+  charsetSize,
   computeSearchSpace,
+  estimateCrackingTime,
   runBruteForceAttack,
   runDictionaryAttack,
   runPatternAttack,
@@ -32,28 +34,32 @@ function runInWorker(
   maxAttempts: number,
   onProgress: (attempts: number) => void,
   workerRef: React.MutableRefObject<Worker | null>,
-): Promise<AttackResult> {
+): Promise<AttackResult | null> {
   if (typeof Worker === "undefined") {
     return Promise.resolve(executeBoundedSync(mode, target, charset, maxAttempts));
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       workerRef.current?.terminate();
       const w = new Worker(new URL("../../workers/attackWorker.ts", import.meta.url), { type: "module" });
       workerRef.current = w;
       const id = Date.now();
-      w.onmessage = (e: MessageEvent<{ type: string; attempts?: number; result?: AttackResult }>) => {
+      w.onmessage = (e: MessageEvent<{ type: string; attempts?: number; result?: AttackResult; message?: string }>) => {
         if (e.data.type === "progress" && typeof e.data.attempts === "number") {
           onProgress(e.data.attempts);
         } else if (e.data.type === "done" && e.data.result) {
           w.terminate();
-          workerRef.current = null;
+          if (workerRef.current === w) workerRef.current = null;
           resolve(e.data.result);
+        } else if (e.data.type === "error") {
+          w.terminate();
+          if (workerRef.current === w) workerRef.current = null;
+          reject(new Error(e.data.message || "Worker simulation failed."));
         }
       };
       w.onerror = () => {
         w.terminate();
-        workerRef.current = null;
+        if (workerRef.current === w) workerRef.current = null;
         resolve(executeBoundedSync(mode, target, charset, maxAttempts));
       };
       w.postMessage({ id, mode, target, charset, maxAttempts });
@@ -81,7 +87,17 @@ export function AttackScreen({
   const [liveAttempts, setLiveAttempts] = useState(0);
   const [resultA, setResultA] = useState<AttackResult | null>(null);
   const [resultB, setResultB] = useState<AttackResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const runIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1;
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    };
+  }, []);
 
   const resolvedChoice = targetChoice === "current" && !password ? DEMO_ATTACK_TARGETS[0]!.id : targetChoice;
   const targetA =
@@ -93,31 +109,71 @@ export function AttackScreen({
       ? password
       : DEMO_ATTACK_TARGETS.find((t) => t.id === compareTargetId)?.value ?? "kT9#vQ2$mZx7!pLw";
 
+  const targetLen = Array.from(targetA).length;
+  const selectedN = ATTACK_CHARSETS[charset].chars.length;
+  const inferredN = Math.max(charsetSize(targetA), 1);
+
   const spacePreview = useMemo(
-    () => computeSearchSpace(ATTACK_CHARSETS[charset].chars.length, Array.from(targetA).length),
-    [charset, targetA],
+    () => computeSearchSpace(selectedN, targetLen),
+    [selectedN, targetLen],
   );
+
+  const mathEstimate = useMemo(() => {
+    const n = mode === "brute-force" ? selectedN : inferredN;
+    return {
+      n,
+      offlineGpu: estimateCrackingTime(n, targetLen, 1e10),
+      onlineLimited: estimateCrackingTime(n, targetLen, 10),
+    };
+  }, [mode, selectedN, inferredN, targetLen]);
 
   const vaultState: VaultState = running ? "probing" : !resultA ? "idle" : resultA.matched ? "breached" : "resisted";
 
+  const handleStop = () => {
+    runIdRef.current += 1;
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setRunning(false);
+  };
+
   const handleLaunch = async () => {
+    const runId = ++runIdRef.current;
+    setError(null);
     setRunning(true);
     setLiveAttempts(0);
     setResultB(null);
-    const resA = await runInWorker(
-      mode,
-      targetA,
-      charset,
-      mode === "dictionary" ? 5000 : maxAttempts,
-      (attempts) => setLiveAttempts(attempts),
-      workerRef,
-    );
-    setResultA(resA);
-    if (compareMode) {
-      const resB = await runInWorker(mode, targetB, charset, mode === "dictionary" ? 5000 : maxAttempts, () => {}, workerRef);
-      setResultB(resB);
+    try {
+      const resA = await runInWorker(
+        mode,
+        targetA,
+        charset,
+        mode === "dictionary" ? 5000 : maxAttempts,
+        (attempts) => {
+          if (runId === runIdRef.current) setLiveAttempts(attempts);
+        },
+        workerRef,
+      );
+      if (runId !== runIdRef.current || !resA) return;
+      setResultA(resA);
+      if (compareMode) {
+        const resB = await runInWorker(
+          mode,
+          targetB,
+          charset,
+          mode === "dictionary" ? 5000 : maxAttempts,
+          () => {},
+          workerRef,
+        );
+        if (runId !== runIdRef.current) return;
+        setResultB(resB);
+      }
+    } catch (err) {
+      if (runId === runIdRef.current) {
+        setError(err instanceof Error ? err.message : "Simulation failed.");
+      }
+    } finally {
+      if (runId === runIdRef.current) setRunning(false);
     }
-    setRunning(false);
   };
 
   return (
@@ -141,8 +197,15 @@ export function AttackScreen({
               <button
                 key={id}
                 type="button"
+                aria-pressed={mode === id}
                 className={mode === id ? "on" : undefined}
-                onClick={() => { setMode(id); setResultA(null); setResultB(null); }}
+                onClick={() => {
+                  if (running) handleStop();
+                  setMode(id);
+                  setResultA(null);
+                  setResultB(null);
+                  setError(null);
+                }}
               >
                 {label}
               </button>
@@ -155,7 +218,13 @@ export function AttackScreen({
               id="attack-target"
               className="select-input"
               value={resolvedChoice}
-              onChange={(e) => { setTargetChoice(e.target.value); setResultA(null); setResultB(null); }}
+              onChange={(e) => {
+                if (running) handleStop();
+                setTargetChoice(e.target.value);
+                setResultA(null);
+                setResultB(null);
+                setError(null);
+              }}
             >
               {password && <option value="current">Current in-memory password ({Array.from(password).length} chars)</option>}
               {DEMO_ATTACK_TARGETS.map((t) => (
@@ -185,6 +254,15 @@ export function AttackScreen({
             </div>
           )}
 
+          <div className="card-subtle" style={{ display: "grid", gap: 4 }}>
+            <span className="eyebrow" style={{ marginBottom: 0 }}>Theoretical Exhaustive Time (N={mathEstimate.n}, L={targetLen})</span>
+            <dl className="facts">
+              <div><dt>Offline GPU (10^10/s)</dt><dd style={{ fontSize: "0.86rem" }}>{mathEstimate.offlineGpu}</dd></div>
+              <div><dt>Online Rate-Limited (10/s)</dt><dd style={{ fontSize: "0.86rem" }}>{mathEstimate.onlineLimited}</dd></div>
+            </dl>
+            <span className="note" style={{ fontSize: "0.74rem" }}>Mathematical N^L estimate only; patterns &amp; dictionaries bypass brute force.</span>
+          </div>
+
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem", cursor: "pointer" }}>
             <input type="checkbox" checked={compareMode} onChange={(e) => setCompareMode(e.target.checked)} />
             Compare two targets side-by-side
@@ -204,10 +282,21 @@ export function AttackScreen({
             </select>
           )}
 
-          <button type="button" className="primary" onClick={handleLaunch} disabled={running}>
-            <LockIcon size={15} />
-            {running ? `Testing (${liveAttempts.toLocaleString("en-US")})...` : "Run bounded simulation"}
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="primary" style={{ flex: 1 }} onClick={handleLaunch} disabled={running}>
+              <LockIcon size={15} />
+              {running ? `Testing (${liveAttempts.toLocaleString("en-US")})...` : "Run bounded simulation"}
+            </button>
+            {running && (
+              <button type="button" className="ghost" onClick={handleStop}>
+                Stop
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <p role="alert" className="note" style={{ color: "var(--red)" }}>{error}</p>
+          )}
 
           {resultA && (
             <div className="card-subtle" style={{ display: "grid", gap: 8 }} aria-live="polite">

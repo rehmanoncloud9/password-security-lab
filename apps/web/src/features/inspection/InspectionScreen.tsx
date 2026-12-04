@@ -1,7 +1,8 @@
-import { lazy, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { analyze, generatePassword, type Finding, type RepairKind } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
 import { MeterHud } from "../../components/ui/MeterHud";
+import { Inspection2DFallback } from "../../components/ui/VisualFallbacks";
 import { AlertIcon, ArrowRightIcon, CheckIcon, CriticalIcon } from "../../components/ui/Icons";
 
 const Inspection3D = lazy(() => import("../../components/3d/InspectionScene"));
@@ -39,7 +40,20 @@ function buildItems(pw: string): InspectItem[] {
       repairKind: "extend-length",
     });
   }
-  return items;
+  const varietyStation = r.stations.find((s) => s.id === "variety");
+  if (r.entropy.length >= 8 && varietyStation && varietyStation.status !== "pass") {
+    items.push({
+      key: "add-variety",
+      title: "limited variety",
+      severity: "medium",
+      issue: `Uses only ${r.entropy.charsetSize} character choices per position (${varietyStation.summary}).`,
+      advantage: "Smaller character sets shrink N^L dramatically for offline brute force.",
+      fix: "Mix uppercase, lowercase, digits, and symbols—or use a 5–6 word random passphrase.",
+      repairKind: "add-variety",
+    });
+  }
+  const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, info: 3 };
+  return items.sort((a, b) => (rank[a.severity] ?? 9) - (rank[b.severity] ?? 9));
 }
 
 function applyRepair(pw: string, kind: RepairKind): string {
@@ -68,14 +82,32 @@ export function InspectionScreen({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [lastRepair, setLastRepair] = useState<{ before: number; after: number } | null>(null);
 
+  const lastOwn = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastOwn.current !== password) setLastRepair(null);
+    setSelectedKey(null);
+  }, [password]);
+
   const report = useMemo(() => (password ? analyze(password) : null), [password]);
   const items = useMemo(() => (password ? buildItems(password) : []), [password]);
   const active = items.find((i) => i.key === selectedKey) ?? items[0] ?? null;
+
+  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || items.length === 0) return;
+    e.preventDefault();
+    const cur = Math.max(0, items.findIndex((i) => i.key === active?.key));
+    const n = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (cur + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    const next = items[n];
+    if (!next) return;
+    setSelectedKey(next.key);
+    requestAnimationFrame(() => (e.currentTarget.querySelectorAll<HTMLElement>("[role=option]")[n])?.focus());
+  };
 
   const handleApplyFix = (item: InspectItem) => {
     const before = report?.score ?? 0;
     const next = applyRepair(password, item.repairKind);
     const after = analyze(next).score;
+    lastOwn.current = next;
     onPasswordChange(next);
     setLastRepair({ before, after });
     setSelectedKey(null);
@@ -96,7 +128,7 @@ export function InspectionScreen({
               <p className="note">Load a sample password to inspect its structural flaws:</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {["Password1!", "aaaa1234", "qwerty2024", "correcthorsebatterystaple"].map((s) => (
-                  <button key={s} type="button" className="ghost" style={{ padding: "5px 9px", fontSize: "0.78rem" }} onClick={() => { setLastRepair(null); onPasswordChange(s); }}>
+                  <button key={s} type="button" className="ghost" style={{ padding: "5px 9px", fontSize: "0.78rem" }} onClick={() => { lastOwn.current = null; onPasswordChange(s); }}>
                     {s}
                   </button>
                 ))}
@@ -105,7 +137,7 @@ export function InspectionScreen({
           )}
 
           {lastRepair && (
-            <div className="card-subtle">
+            <div className="card-subtle" role="status" aria-live="polite">
               <span className="ok">
                 <CheckIcon size={15} /> Fixed locally: {lastRepair.before}/100 to {lastRepair.after}/100
               </span>
@@ -121,13 +153,14 @@ export function InspectionScreen({
 
           {password && report && items.length > 0 && (
             <>
-              <div className="inspect-list" role="listbox" aria-label="Detected weaknesses">
+              <div className="inspect-list" role="listbox" aria-label="Detected weaknesses" onKeyDown={onListKey}>
                 {items.map((item) => (
                   <button
                     key={item.key}
                     type="button"
                     role="option"
                     aria-selected={active?.key === item.key}
+                    tabIndex={active?.key === item.key ? 0 : -1}
                     className="inspect-item"
                     onClick={() => setSelectedKey(item.key)}
                   >
@@ -164,13 +197,15 @@ export function InspectionScreen({
         </div>
       </div>
 
-      <div className="cockpit-stage" role="img" aria-label="3D Weakness Microscope">
+      <div className="cockpit-stage" role="img" aria-label={active ? `3D weakness microscope: ${active.title}` : "3D weakness microscope"}>
         <div className="stage-canvas">
           <Safe3D
             fallback={
-              <div style={{ display: "grid", placeItems: "center", height: "100%", padding: 24 }}>
-                <p className="note">{active ? active.issue : "Fortified password state."}</p>
-              </div>
+              <Inspection2DFallback
+                kind={active ? active.repairKind : "clean"}
+                clean={!active && Boolean(password)}
+                score={report?.score ?? 0}
+              />
             }
           >
             <Inspection3D

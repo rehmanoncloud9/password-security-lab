@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { ArrowRightIcon } from "../../components/ui/Icons";
 
 type Group = "all" | "course" | "original" | "beyond";
@@ -188,6 +188,28 @@ export function AlgorithmsScreen({ onNavigate }: { onNavigate: (screenId: string
   const [selectedId, setSelectedId] = useState<string>(CONCEPTS[0]!.id);
   const visible = group === "all" ? CONCEPTS : CONCEPTS.filter((c) => c.group === group);
   const active = visible.find((c) => c.id === selectedId) ?? visible[0]!;
+  const counts: Record<Group, number> = {
+    all: CONCEPTS.length,
+    course: CONCEPTS.filter((c) => c.group === "course").length,
+    original: CONCEPTS.filter((c) => c.group === "original").length,
+    beyond: CONCEPTS.filter((c) => c.group === "beyond").length,
+  };
+
+  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || visible.length === 0) return;
+    e.preventDefault();
+    const cur = Math.max(0, visible.findIndex((c) => c.id === active.id));
+    const n =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? visible.length - 1
+          : (cur + (e.key === "ArrowDown" ? 1 : -1) + visible.length) % visible.length;
+    const next = visible[n];
+    if (!next) return;
+    setSelectedId(next.id);
+    requestAnimationFrame(() => e.currentTarget.querySelectorAll<HTMLElement>("[role=option]")[n]?.focus());
+  };
 
   return (
     <section aria-labelledby="h-algo" className="cockpit">
@@ -208,19 +230,27 @@ export function AlgorithmsScreen({ onNavigate }: { onNavigate: (screenId: string
                 ["beyond", "Extra"],
               ] as const
             ).map(([id, label]) => (
-              <button key={id} type="button" className={group === id ? "on" : undefined} onClick={() => setGroup(id)}>
-                {label}
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                aria-pressed={group === id}
+                className={group === id ? "on" : undefined}
+                onClick={() => setGroup(id)}
+              >
+                {label} <span aria-hidden="true" style={{ opacity: 0.7 }}>({counts[id]})</span>
               </button>
             ))}
           </div>
 
-          <div className="inspect-list" role="listbox" aria-label="Algorithm list">
+          <div className="inspect-list" role="listbox" aria-label="Algorithm list" onKeyDown={onListKey}>
             {visible.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 role="option"
                 aria-selected={active.id === c.id}
+                tabIndex={active.id === c.id ? 0 : -1}
                 className="inspect-item"
                 onClick={() => setSelectedId(c.id)}
               >
@@ -236,7 +266,7 @@ export function AlgorithmsScreen({ onNavigate }: { onNavigate: (screenId: string
         </div>
       </div>
 
-      <div className="cockpit-stage" style={{ padding: 28, justifyContent: "center" }}>
+      <div className="cockpit-stage" style={{ padding: "28px 32px", justifyContent: "flex-start", overflowY: "auto" }}>
         <article className="cockpit-body" style={{ maxWidth: 680, margin: "0 auto", gap: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
             <div>

@@ -1,4 +1,4 @@
-import { lazy, useMemo, useState } from "react";
+import { lazy, useMemo, useState, type KeyboardEvent } from "react";
 import {
   ACCOUNT_CATEGORIES,
   assessRisk,
@@ -9,6 +9,7 @@ import {
 } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
 import { MeterHud } from "../../components/ui/MeterHud";
+import { Risk2DFallback } from "../../components/ui/VisualFallbacks";
 import { AlertIcon, ArrowRightIcon, CheckIcon, CriticalIcon } from "../../components/ui/Icons";
 
 const Risk3D = lazy(() => import("../../components/3d/RiskScene"));
@@ -34,6 +35,15 @@ export function RiskScreen({
     () => compareRiskReduction(activePw, improvedExample, category),
     [activePw, improvedExample, category],
   );
+  const TABS = ["summary", "matrix", "controls"] as const;
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length]!;
+    setTab(next);
+    document.getElementById(`risk-tab-${next}`)?.focus();
+  };
   const tone = assessment.riskBand === "Low" ? "green" : assessment.riskBand === "Moderate" ? "amber" : "red";
 
   return (
@@ -43,13 +53,13 @@ export function RiskScreen({
           <div>
             <span className="eyebrow">05 · Assess Risk</span>
             <h1 id="h-risk">Risk = Likelihood x Impact</h1>
-            <p className="lead">Connect credential strength to real account consequences.</p>
+            <p className="lead">Connect credential strength to real account consequences.{!password && " Showing a sample password; type one on the Analyze screen to assess your own."}</p>
           </div>
 
           {!password && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <div role="group" aria-label="Sample passwords" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {["Password1!", "Summer2024!", "kT9#vQ2$mZx7!pLw"].map((s) => (
-                <button key={s} type="button" className="ghost" style={{ padding: "4px 9px", fontSize: "0.76rem" }} onClick={() => setSamplePw(s)}>
+                <button key={s} type="button" aria-pressed={samplePw === s} className="ghost" style={{ padding: "4px 9px", fontSize: "0.76rem" }} onClick={() => setSamplePw(s)}>
                   {s}
                 </button>
               ))}
@@ -58,7 +68,7 @@ export function RiskScreen({
 
           <div className="segmented" role="group" aria-label="Account category">
             {(Object.values(ACCOUNT_CATEGORIES) as Array<typeof ACCOUNT_CATEGORIES[AccountCategory]>).map((cat) => (
-              <button key={cat.id} type="button" className={category === cat.id ? "on" : undefined} onClick={() => setCategory(cat.id)}>
+              <button key={cat.id} type="button" aria-pressed={category === cat.id} className={category === cat.id ? "on" : undefined} onClick={() => setCategory(cat.id)}>
                 {cat.label}
               </button>
             ))}
@@ -75,7 +85,7 @@ export function RiskScreen({
             </span>
           </div>
 
-          <div className="segmented" role="tablist" aria-label="Risk views">
+          <div className="segmented" role="tablist" aria-label="Risk views" onKeyDown={onTabKey}>
             {(
               [
                 ["summary", "Risk Report"],
@@ -83,12 +93,13 @@ export function RiskScreen({
                 ["controls", "Controls"],
               ] as const
             ).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "on" : undefined} onClick={() => setTab(id)}>
+              <button key={id} type="button" role="tab" id={`risk-tab-${id}`} aria-controls="risk-panel" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} className={tab === id ? "on" : undefined} onClick={() => setTab(id)}>
                 {label}
               </button>
             ))}
           </div>
 
+          <div id="risk-panel" role="tabpanel" aria-labelledby={`risk-tab-${tab}`} className="cockpit-body" style={{ gap: 8 }}>
           {tab === "summary" && (
             <div className="cockpit-body" style={{ gap: 8 }}>
               <dl className="facts">
@@ -107,24 +118,37 @@ export function RiskScreen({
           )}
 
           {tab === "matrix" && (
-            <div className="matrix-grid" role="img" aria-label="5 by 5 risk matrix">
-              <div className="matrix-axis">L\I</div>
-              {[1, 2, 3, 4, 5].map((i) => <div key={i} className="matrix-axis num">I{i}</div>)}
-              {[5, 4, 3, 2, 1].map((l) => (
-                <div key={l} style={{ display: "contents" }}>
-                  <div className="matrix-axis num">L{l}</div>
-                  {[1, 2, 3, 4, 5].map((imp) => {
-                    const val = l * imp;
-                    const band = riskBandFromScore(val);
-                    const active = l === assessment.likelihood && imp === assessment.impact;
-                    return (
-                      <div key={`${l}-${imp}`} className="matrix-cell" data-band={band} data-active={active ? "true" : undefined}>
-                        {val}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+            <div style={{ display: "grid", gap: 6 }}>
+              <div className="matrix-grid" role="group" aria-label="5 by 5 risk matrix. Diamond is current risk, circle is after improvement.">
+                <div className="matrix-axis">L\I</div>
+                {[1, 2, 3, 4, 5].map((i) => <div key={i} className="matrix-axis num">I{i}</div>)}
+                {[5, 4, 3, 2, 1].map((l) => (
+                  <div key={l} style={{ display: "contents" }}>
+                    <div className="matrix-axis num">L{l}</div>
+                    {[1, 2, 3, 4, 5].map((imp) => {
+                      const val = l * imp;
+                      const band = riskBandFromScore(val);
+                      const active = l === assessment.likelihood && imp === assessment.impact;
+                      const target = !active && l === comparison.after.likelihood && imp === assessment.impact;
+                      return (
+                        <div
+                          key={`${l}-${imp}`}
+                          className="matrix-cell"
+                          data-band={band}
+                          data-active={active ? "true" : undefined}
+                          style={{
+                            outline: !active && imp === assessment.impact ? "1px solid var(--border-strong)" : undefined,
+                          }}
+                          aria-label={`Likelihood ${l}, impact ${imp}, score ${val}, ${band}${active ? ", current" : target ? ", after improvement" : ""}`}
+                        >
+                          {val}{active ? " ◆" : target ? " ○" : ""}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+              <span className="note" style={{ fontSize: "0.75rem" }}>◆ Current risk · ○ After improvement</span>
             </div>
           )}
 
@@ -139,6 +163,7 @@ export function RiskScreen({
             </ul>
           )}
 
+          </div>
           <p className="note" style={{ fontSize: "0.76rem" }}>{assessment.disclaimer}</p>
         </div>
 
@@ -152,7 +177,15 @@ export function RiskScreen({
 
       <div className="cockpit-stage" role="img" aria-label="3D Extruded 5x5 Risk Terrain">
         <div className="stage-canvas">
-          <Safe3D fallback={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><span className="num">Risk {assessment.riskScore}/25 ({assessment.riskBand})</span></div>}>
+          <Safe3D
+            fallback={
+              <Risk2DFallback
+                likelihood={assessment.likelihood}
+                impact={assessment.impact}
+                afterLikelihood={comparison.after.likelihood}
+              />
+            }
+          >
             <Risk3D
               likelihood={assessment.likelihood}
               impact={assessment.impact}
@@ -178,3 +211,4 @@ export function RiskScreen({
     </section>
   );
 }
+
