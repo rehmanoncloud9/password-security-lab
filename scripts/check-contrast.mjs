@@ -42,24 +42,24 @@ const failures = [];
 
 for (const [theme, tokens] of themes) {
   const checks = [
-    ["primary text on surface", tokens.text, tokens.surface],
-    ["secondary text on surface", tokens["text-muted"], tokens.surface],
-    ["subtle text on surface", tokens["text-subtle"], tokens.surface],
-    ["subtle text on secondary surface", tokens["text-subtle"], tokens["surface-subtle"]],
-    ["subtle text on page background", tokens["text-subtle"], tokens["app-bg"]],
-    ["blue link on surface", tokens["blue-deep"], tokens.surface],
-    ["blue link on selected surface", tokens["blue-deep"], tokens["surface-blue"]],
-    ["cyan label on surface", tokens["cyan-ink"], tokens.surface],
-    ["cyan label on secondary surface", tokens["cyan-ink"], tokens["surface-subtle"]],
-    ["cyan label on tinted surface", tokens["cyan-ink"], mix(tokens.cyan, tokens.surface, 0.1)],
-    ["green state on surface", tokens.green, tokens.surface],
-    ["green state on tint", tokens.green, tokens["green-soft"]],
-    ["red state on surface", tokens.red, tokens.surface],
-    ["red state on tint", tokens.red, tokens["red-soft"]],
-    ["medium strength badge", tokens["cyan-ink"], mix(tokens.cyan, tokens.surface, theme === "light" ? 0.1 : 0.12)],
-    ["white text on action fill", "#ffffff", tokens["blue-action"]],
-    ["white text on action hover", "#ffffff", tokens["blue-action-hover"]],
+    ["text on bg", tokens.text, tokens.bg],
+    ["text on surface", tokens.text, tokens.surface],
+    ["muted on surface", tokens["text-muted"], tokens.surface],
+    ["muted on bg", tokens["text-muted"], tokens.bg],
+    ["subtle on surface", tokens["text-subtle"], tokens.surface],
+    ["subtle on bg", tokens["text-subtle"], tokens.bg],
+    ["accent on surface", tokens.accent, tokens.surface],
+    ["green on surface", tokens.green, tokens.surface],
+    ["green on tint", tokens.green, tokens["green-soft"]],
+    ["amber on surface", tokens.amber, tokens.surface],
+    ["amber on tint", tokens.amber, tokens["amber-soft"]],
+    ["red on surface", tokens.red, tokens.surface],
+    ["red on tint", tokens.red, tokens["red-soft"]],
+    ["text on amber tint", tokens.text, tokens["amber-soft"]],
+    ["text on red tint", tokens.text, tokens["red-soft"]],
+    ["on-accent text on accent", tokens["on-accent"], tokens.accent],
   ];
+
 
   for (const [label, foreground, background] of checks) {
     if (!foreground || !background) throw new Error(`Missing ${theme} contrast token for ${label}`);
