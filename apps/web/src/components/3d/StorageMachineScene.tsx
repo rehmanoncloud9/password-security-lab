@@ -3,6 +3,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import type { Group } from "three";
 import { SceneStudio } from "./SceneStudio";
+import { SpatialMeter3D } from "./SpatialMeter3D";
 
 export type StorageKind = "plaintext" | "base64" | "aes-gcm" | "sha256" | "sha256-salt" | "pbkdf2";
 
@@ -122,10 +123,13 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
 export default function StorageMachineScene({ kind }: { kind: StorageKind }) {
   const accent =
     kind === "plaintext" ? "#e5484d" : kind === "base64" || kind === "sha256" ? "#f5a623" : kind === "aes-gcm" ? "#4d94ff" : "#30c46b";
+  const ratio =
+    kind === "plaintext" ? 0.05 : kind === "base64" ? 0.15 : kind === "sha256" ? 0.4 : kind === "aes-gcm" ? 0.72 : kind === "sha256-salt" ? 0.85 : 1;
   return (
-    <Canvas camera={{ position: [0.3, 0.9, 4.9], fov: 42 }} dpr={[1, 2]} aria-hidden="true">
+    <Canvas camera={{ position: [0.3, 0.9, 4.9], fov: 42 }} dpr={[1, 1.5]} aria-hidden="true">
       <SceneStudio accentColor={accent}>
         <DualStreamRefinery kind={kind} />
+        <SpatialMeter3D ratio={ratio} color={accent} position={[0, -1.98, 1.55]} />
       </SceneStudio>
     </Canvas>
   );

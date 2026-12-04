@@ -8,6 +8,7 @@ import {
   type AccountCategory,
 } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
+import { MeterHud } from "../../components/ui/MeterHud";
 import { AlertIcon, ArrowRightIcon, CheckIcon, CriticalIcon } from "../../components/ui/Icons";
 
 const Risk3D = lazy(() => import("../../components/3d/RiskScene"));
@@ -161,7 +162,13 @@ export function RiskScreen({
         </div>
         <div className="stage-hud-top">
           <div className="hud-chip"><strong>3D 5x5 Risk Terrain · {assessment.categoryLabel}</strong></div>
-          <div className="hud-chip num">Now <strong>{comparison.before.riskScore}</strong> · After <strong>{comparison.after.riskScore}</strong></div>
+          <MeterHud
+            label="Risk Score"
+            valueText={`${assessment.riskScore} / 25`}
+            percent={(assessment.riskScore / 25) * 100}
+            tone={tone}
+            statusText={`${assessment.riskBand} (${comparison.reductionPercent}% reducible)`}
+          />
         </div>
         <div className="stage-hud-bottom">
           <div className="hud-chip">White diamond marks current risk · Green ring marks after-improvement target</div>

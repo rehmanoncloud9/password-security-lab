@@ -12,6 +12,7 @@ import {
   type AttackResult,
 } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
+import { MeterHud } from "../../components/ui/MeterHud";
 import { Vault2DFallback } from "../../components/ui/VisualFallbacks";
 import { ArrowRightIcon, CheckIcon, CriticalIcon, LockIcon } from "../../components/ui/Icons";
 import type { VaultState } from "../../components/3d/VaultAttackScene";
@@ -244,17 +245,56 @@ export function AttackScreen({
       <div className="cockpit-stage" role="img" aria-label={`3D Vault showing ${vaultState} state`}>
         <div className="stage-canvas">
           <Safe3D fallback={<Vault2DFallback state={vaultState} />}>
-            <VaultAttack state={vaultState} mode={mode} />
+            <VaultAttack
+              state={vaultState}
+              mode={mode}
+              attempts={running ? liveAttempts : resultA?.attempts ?? 0}
+              maxAttempts={mode === "dictionary" ? 5000 : maxAttempts}
+            />
           </Safe3D>
         </div>
 
         <div className="stage-hud-top">
           <div className="hud-chip">
-            <strong>Armored Vault · {mode.toUpperCase()}</strong>
+            <strong>Siege Arena · {mode.toUpperCase()}</strong>
           </div>
-          <div className="hud-chip num">
-            {running ? `${liveAttempts.toLocaleString("en-US")} guesses` : resultA ? `${resultA.attempts.toLocaleString("en-US")} attempts · ${resultA.elapsedMs.toFixed(1)} ms` : "Vault Locked"}
-          </div>
+          <MeterHud
+            label="Vault Defense"
+            valueText={
+              running
+                ? `${liveAttempts.toLocaleString("en-US")} guesses`
+                : resultA
+                  ? `${resultA.attempts.toLocaleString("en-US")} attempts`
+                  : "Locked"
+            }
+            percent={
+              vaultState === "breached"
+                ? 5
+                : vaultState === "resisted"
+                  ? 100
+                  : vaultState === "probing"
+                    ? 50
+                    : 85
+            }
+            tone={
+              vaultState === "breached"
+                ? "red"
+                : vaultState === "probing"
+                  ? "amber"
+                  : vaultState === "resisted"
+                    ? "green"
+                    : "idle"
+            }
+            statusText={
+              vaultState === "breached"
+                ? "Breached: Attacker Inside"
+                : vaultState === "resisted"
+                  ? "Resisted: Attacker Repelled"
+                  : vaultState === "probing"
+                    ? "Probing Vault Door"
+                    : "Ready"
+            }
+          />
         </div>
 
         <div className="stage-hud-bottom">

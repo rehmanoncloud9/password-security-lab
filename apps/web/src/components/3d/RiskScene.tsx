@@ -4,6 +4,7 @@ import { Float, RoundedBox } from "@react-three/drei";
 import type { Group } from "three";
 import { riskBandFromScore } from "@psa/core";
 import { SceneStudio } from "./SceneStudio";
+import { SpatialMeter3D } from "./SpatialMeter3D";
 
 const BAND_COLOR = {
   Low: "#30c46b",
@@ -89,11 +90,13 @@ export default function RiskScene({
   impact: number;
   afterLikelihood: number;
 }) {
-  const band = riskBandFromScore(likelihood * impact);
+  const score = likelihood * impact;
+  const band = riskBandFromScore(score);
   return (
-    <Canvas camera={{ position: [0, 2.35, 4.7], fov: 42 }} dpr={[1, 2]} aria-hidden="true">
+    <Canvas camera={{ position: [0, 2.35, 4.7], fov: 42 }} dpr={[1, 1.5]} aria-hidden="true">
       <SceneStudio accentColor={BAND_COLOR[band]}>
         <RiskTerrain likelihood={likelihood} impact={impact} afterLikelihood={afterLikelihood} />
+        <SpatialMeter3D ratio={score / 25} color={BAND_COLOR[band]} position={[0, -1.98, 2.1]} />
       </SceneStudio>
     </Canvas>
   );

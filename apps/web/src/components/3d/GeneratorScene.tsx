@@ -3,6 +3,8 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Float } from "@react-three/drei";
 import type { Group } from "three";
 import { SceneStudio } from "./SceneStudio";
+import { AttackerFigure } from "./AttackerFigure";
+import { SpatialMeter3D } from "./SpatialMeter3D";
 
 function KineticShield({ score }: { score: number }) {
   const ring1 = useRef<Group>(null);
@@ -64,10 +66,14 @@ function KineticShield({ score }: { score: number }) {
 
 export default function GeneratorScene({ score }: { score: number }) {
   const accent = score >= 70 ? "#30c46b" : score >= 40 ? "#f5a623" : "#e5484d";
+  const attackerZ = score >= 70 ? 4.0 : score >= 40 ? 2.1 : 0.4;
+  const stance = score >= 70 ? "repelled" : score >= 40 ? "probing" : "breaching";
   return (
-    <Canvas camera={{ position: [0, 0.25, 4.7], fov: 42 }} dpr={[1, 2]} aria-hidden="true">
+    <Canvas camera={{ position: [0.65, 0.45, 5.1], fov: 42 }} dpr={[1, 1.5]} aria-hidden="true">
       <SceneStudio accentColor={accent}>
         <KineticShield score={score} />
+        <AttackerFigure targetZ={attackerZ} stance={stance} />
+        <SpatialMeter3D ratio={score / 100} color={accent} position={[0, -1.98, 1.45]} />
       </SceneStudio>
     </Canvas>
   );

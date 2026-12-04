@@ -1,6 +1,7 @@
 import { lazy, useMemo, useState } from "react";
 import { analyze, generatePassword, type Finding, type RepairKind } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
+import { MeterHud } from "../../components/ui/MeterHud";
 import { AlertIcon, ArrowRightIcon, CheckIcon, CriticalIcon } from "../../components/ui/Icons";
 
 const Inspection3D = lazy(() => import("../../components/3d/InspectionScene"));
@@ -175,14 +176,21 @@ export function InspectionScreen({
             <Inspection3D
               kind={active ? active.repairKind : "clean"}
               clean={!active && Boolean(password)}
+              score={report?.score ?? 0}
             />
           </Safe3D>
         </div>
         <div className="stage-hud-top">
           <div className="hud-chip">
-            <strong>{active ? `Microscope: ${active.title}` : "3D Security Microscope"}</strong>
+            <strong>{active ? `Forensic Bench: ${active.title}` : "3D Security Microscope"}</strong>
           </div>
-          {report && <div className="hud-chip num">Score <strong>{report.score}/100</strong></div>}
+          <MeterHud
+            label="Integrity"
+            valueText={report ? `${report.score} / 100` : "Standby"}
+            percent={report ? report.score : 0}
+            tone={!report ? "idle" : report.score < 40 ? "red" : report.score < 70 ? "amber" : "green"}
+            statusText={active ? `${items.length} weakness(es)` : password ? "Repaired" : "Select sample"}
+          />
         </div>
         <div className="stage-hud-bottom">
           <div className="hud-chip">{active ? active.advantage : "Select a weakness or test a sample"}</div>

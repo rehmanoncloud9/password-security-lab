@@ -12,6 +12,7 @@ import {
   type AesBox,
 } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
+import { MeterHud } from "../../components/ui/MeterHud";
 import { Storage2DFallback } from "../../components/ui/VisualFallbacks";
 import { AlertIcon, ArrowRightIcon, CheckIcon, CriticalIcon, KeyIcon, LockIcon, UnlockIcon } from "../../components/ui/Icons";
 import type { StorageKind } from "../../components/3d/StorageMachineScene";
@@ -363,7 +364,15 @@ export function StorageLabScreen({
         </div>
         <div className="stage-hud-top">
           <div className="hud-chip"><strong>Dual-Stream Refinery · {meta.label}</strong></div>
-          <div className="hud-chip">{sameStored ? "Streams Identical" : "Streams Diverge"}</div>
+          <MeterHud
+            label="Leak Protection"
+            valueText={meta.classification}
+            percent={
+              kind === "plaintext" ? 5 : kind === "base64" ? 15 : kind === "sha256" ? 40 : kind === "aes-gcm" ? 72 : kind === "sha256-salt" ? 85 : 100
+            }
+            tone={meta.tone}
+            statusText={sameStored ? "Streams Identical" : "Streams Diverge"}
+          />
         </div>
         <div className="stage-hud-bottom">
           <div className="hud-chip">{meta.verdict}</div>

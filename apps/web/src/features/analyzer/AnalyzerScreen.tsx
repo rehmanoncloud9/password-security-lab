@@ -2,6 +2,7 @@ import { lazy, useEffect, useMemo, useState } from "react";
 import { analyze, bitDifference, sha256Hex, type Finding } from "@psa/core";
 import { useDebounced } from "../../hooks/useDebounced";
 import { Safe3D } from "../../components/ui/Safe3D";
+import { MeterHud } from "../../components/ui/MeterHud";
 import { Fingerprint2DFallback, Scanner2DFallback } from "../../components/ui/VisualFallbacks";
 import {
   AlertIcon,
@@ -311,6 +312,7 @@ export function AnalyzerScreen({
               password={live}
               tone={tone}
               badIndexes={bad}
+              score={r?.score ?? 0}
               visualMode={visualMode}
               digestHex={digest}
               changedIndexes={changed}
@@ -320,12 +322,32 @@ export function AnalyzerScreen({
 
         <div className="stage-hud-top">
           <div className="hud-chip">
-            <strong>{visualMode === "lattice" ? "SHA-256 8x8 Lattice" : "Optical Security Core"}</strong>
+            <strong>{visualMode === "lattice" ? "SHA-256 8x8 Lattice" : "Vault Gate & Attacker Proximity"}</strong>
           </div>
-          {r && (
-            <div className="hud-chip num">
-              Score <strong>{r.score}/100</strong> · {r.entropy.bits.toFixed(1)} theoretical bits
-            </div>
+          {visualMode === "lattice" ? (
+            <MeterHud
+              label="Avalanche"
+              valueText={`${diff} / 256 bits`}
+              percent={(diff / 256) * 100}
+              tone={tweaked ? "green" : "idle"}
+              statusText={tweaked ? `${Math.round((diff / 256) * 100)}% bits flipped` : "Click Change 1 char"}
+            />
+          ) : (
+            <MeterHud
+              label="Vault Meter"
+              valueText={r ? `${r.score} / 100` : "Standby"}
+              percent={r ? r.score : 0}
+              tone={tone}
+              statusText={
+                !r
+                  ? "Awaiting input"
+                  : r.score < 30
+                    ? "Attacker Inside Vault"
+                    : r.score < 70
+                      ? "Attacker At Threshold"
+                      : "Attacker Repelled"
+              }
+            />
           )}
         </div>
 

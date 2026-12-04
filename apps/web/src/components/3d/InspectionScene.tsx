@@ -4,6 +4,7 @@ import { Float, RoundedBox } from "@react-three/drei";
 import type { Group } from "three";
 import type { RepairKind } from "@psa/core";
 import { SceneStudio } from "./SceneStudio";
+import { SpatialMeter3D } from "./SpatialMeter3D";
 
 function InspectionArtifact({ kind, clean }: { kind: RepairKind | "clean"; clean: boolean }) {
   const root = useRef<Group>(null);
@@ -108,14 +109,18 @@ function InspectionArtifact({ kind, clean }: { kind: RepairKind | "clean"; clean
 export default function InspectionScene({
   kind,
   clean,
+  score = 0,
 }: {
   kind: RepairKind | "clean";
   clean: boolean;
+  score?: number;
 }) {
+  const color = clean ? "#30c46b" : "#e5484d";
   return (
-    <Canvas camera={{ position: [0.4, 0.65, 4.4], fov: 42 }} dpr={[1, 2]} aria-hidden="true">
-      <SceneStudio accentColor={clean ? "#30c46b" : "#e5484d"}>
+    <Canvas camera={{ position: [0.4, 0.65, 4.4], fov: 42 }} dpr={[1, 1.5]} aria-hidden="true">
+      <SceneStudio accentColor={color}>
         <InspectionArtifact kind={kind} clean={clean} />
+        <SpatialMeter3D ratio={score / 100} color={color} position={[0, -1.98, 1.35]} />
       </SceneStudio>
     </Canvas>
   );

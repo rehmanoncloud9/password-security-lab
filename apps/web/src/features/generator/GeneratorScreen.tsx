@@ -1,6 +1,7 @@
 import { lazy, useMemo, useState } from "react";
 import { analyze, generatePassword } from "@psa/core";
 import { Safe3D } from "../../components/ui/Safe3D";
+import { MeterHud } from "../../components/ui/MeterHud";
 import { Shield2DFallback } from "../../components/ui/VisualFallbacks";
 import { ArrowRightIcon, CheckIcon, CopyIcon } from "../../components/ui/Icons";
 
@@ -170,8 +171,14 @@ export function GeneratorScreen({
           </Safe3D>
         </div>
         <div className="stage-hud-top">
-          <div className="hud-chip"><strong>3D Multi-Ring Shield Core</strong></div>
-          <div className="hud-chip num"><strong>{generated.theoreticalSelectionBits.toFixed(1)}</strong> selection bits</div>
+          <div className="hud-chip"><strong>Security Forge · Multi-Ring Shield</strong></div>
+          <MeterHud
+            label="Generated Strength"
+            valueText={`${afterReport.score} / 100`}
+            percent={afterReport.score}
+            tone={afterReport.score >= 70 ? "green" : "amber"}
+            statusText={`${generated.theoreticalSelectionBits.toFixed(1)} selection bits`}
+          />
         </div>
         <div className="stage-hud-bottom">
           <div className="hud-chip">Store generated passwords in a trusted password manager</div>
