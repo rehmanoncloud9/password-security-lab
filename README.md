@@ -6,6 +6,13 @@ Developed as a 3rd-semester Information Security project at **NUST SEECS**, Pass
 
 ---
 
+to run it locally use these commands instead:
+node --version   # use v24.x
+npm --version    # use v11.x
+npm ci
+npm run build --workspace @psa/core
+npm run dev
+
 ## Key Capabilities
 
 | # | Screen | Route | What It Demonstrates |
