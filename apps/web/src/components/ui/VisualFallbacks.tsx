@@ -186,28 +186,45 @@ export function Storage2DFallback({ kind }: { kind: StorageKind }) {
   const same = kind === "plaintext" || kind === "base64" || kind === "sha256";
   const c = kind === "plaintext" ? STROKE.red : kind === "base64" || kind === "sha256" ? STROKE.amber : kind === "aes-gcm" ? STROKE.blue : STROKE.green;
   const bobOut = same ? c : "#58b8ff";
+  const salted = kind === "sha256-salt" || kind === "pbkdf2";
   return (
-    <svg viewBox="0 0 420 220" width="100%" height="100%" aria-hidden="true">
-      {/* Conduits */}
-      <line x1="108" y1="74" x2="168" y2="96" stroke="currentColor" strokeOpacity="0.32" strokeWidth="3" />
-      <line x1="108" y1="146" x2="168" y2="124" stroke="currentColor" strokeOpacity="0.32" strokeWidth="3" />
-      <line x1="252" y1="96" x2="312" y2="74" stroke={c} strokeOpacity="0.8" strokeWidth="3" />
-      <line x1="252" y1="124" x2="312" y2="146" stroke={bobOut} strokeOpacity="0.8" strokeWidth="3" />
+    <svg viewBox="0 0 420 230" width="100%" height="100%" aria-hidden="true">
+      {/* Straight aligned conduits */}
+      <line x1="108" y1="74" x2="168" y2="74" stroke="currentColor" strokeOpacity="0.32" strokeWidth="3" />
+      <line x1="108" y1="146" x2="168" y2="146" stroke="currentColor" strokeOpacity="0.32" strokeWidth="3" />
+      <line x1="252" y1="74" x2="312" y2="74" stroke={c} strokeOpacity="0.85" strokeWidth="3" />
+      <line x1="252" y1="146" x2="312" y2="146" stroke={bobOut} strokeOpacity="0.85" strokeWidth="3" />
+
+      {/* Salt injectors */}
+      {salted && (
+        <>
+          <line x1="138" y1="42" x2="138" y2="74" stroke={STROKE.green} strokeWidth="2.5" strokeDasharray="3 2" />
+          <text x="138" y="34" textAnchor="middle" fill={STROKE.green} fontSize="9.5" fontFamily="monospace">+Salt A</text>
+          <line x1="138" y1="178" x2="138" y2="146" stroke="#58b8ff" strokeWidth="2.5" strokeDasharray="3 2" />
+          <text x="138" y="191" textAnchor="middle" fill="#58b8ff" fontSize="9.5" fontFamily="monospace">+Salt B</text>
+        </>
+      )}
 
       <rect x="44" y="56" width="64" height="36" rx="7" fill="none" stroke="currentColor" strokeOpacity="0.4" strokeWidth="2" />
       <rect x="44" y="128" width="64" height="36" rx="7" fill="none" stroke="currentColor" strokeOpacity="0.4" strokeWidth="2" />
-      <text x="76" y="78" textAnchor="middle" fill="currentColor" fillOpacity="0.7" fontSize="11" fontFamily="sans-serif">Alice</text>
-      <text x="76" y="150" textAnchor="middle" fill="currentColor" fillOpacity="0.7" fontSize="11" fontFamily="sans-serif">Bob</text>
+      <text x="76" y="78" textAnchor="middle" fill="currentColor" fillOpacity="0.75" fontSize="11" fontFamily="sans-serif">Alice</text>
+      <text x="76" y="150" textAnchor="middle" fill="currentColor" fillOpacity="0.75" fontSize="11" fontFamily="sans-serif">Bob</text>
 
-      <rect x="168" y="64" width="84" height="92" rx="10" fill={c} fillOpacity="0.1" stroke={c} strokeWidth="2.5" />
-      <text x="210" y="114" textAnchor="middle" fill="currentColor" fontSize="10.5" fontWeight="600" fontFamily="monospace">
+      <rect x="168" y="54" width="84" height="112" rx="10" fill={c} fillOpacity="0.1" stroke={c} strokeWidth="2.5" />
+      <text x="210" y="108" textAnchor="middle" fill="currentColor" fontSize="10.5" fontWeight="600" fontFamily="monospace">
         {kind.toUpperCase()}
       </text>
+      {kind === "aes-gcm" && (
+        <text x="210" y="125" textAnchor="middle" fill={c} fontSize="9" fontFamily="monospace">Key + 96b IV</text>
+      )}
 
       <rect x="312" y="56" width="64" height="36" rx="7" fill={c} fillOpacity="0.14" stroke={c} strokeWidth="2.5" />
       <rect x="312" y="128" width="64" height="36" rx="7" fill={bobOut} fillOpacity="0.14" stroke={bobOut} strokeWidth="2.5" />
-      <text x="344" y="78" textAnchor="middle" fill={c} fontSize="10" fontFamily="monospace">{same ? "HASH_A" : "OUT_A"}</text>
-      <text x="344" y="150" textAnchor="middle" fill={bobOut} fontSize="10" fontFamily="monospace">{same ? "HASH_A" : "OUT_B"}</text>
+      <text x="344" y="78" textAnchor="middle" fill={c} fontSize="10" fontFamily="monospace">{same ? "SAME" : "OUT_A"}</text>
+      <text x="344" y="150" textAnchor="middle" fill={bobOut} fontSize="10" fontFamily="monospace">{same ? "SAME" : "OUT_B"}</text>
+      <text x="210" y="216" textAnchor="middle" fill="currentColor" fillOpacity="0.6" fontSize="10.5" fontFamily="sans-serif">
+        {same ? "Identical stored values expose password reuse" : "Distinct stored values per user"}
+      </text>
     </svg>
   );
 }
@@ -221,17 +238,49 @@ export function Risk2DFallback({
   impact: number;
   afterLikelihood: number;
 }) {
-  const cell = 34;
+  const cell = 32;
   const gap = 5;
   const step = cell + gap;
-  const startX = 115;
-  const startY = 26;
+  const startX = 128;
+  const startY = 30;
   const curX = startX + (impact - 1) * step + cell / 2;
   const curY = startY + (5 - likelihood) * step + cell / 2;
   const aftY = startY + (5 - afterLikelihood) * step + cell / 2;
 
   return (
-    <svg viewBox="0 0 420 245" width="100%" height="100%" aria-hidden="true">
+    <svg viewBox="0 0 420 250" width="100%" height="100%" aria-hidden="true">
+      {/* Column labels I1..I5 */}
+      {[1, 2, 3, 4, 5].map((imp, col) => (
+        <text
+          key={`i-${imp}`}
+          x={startX + col * step + cell / 2}
+          y={20}
+          textAnchor="middle"
+          fill="currentColor"
+          fillOpacity={imp === impact ? 0.95 : 0.5}
+          fontSize="10"
+          fontWeight={imp === impact ? "700" : "500"}
+          fontFamily="monospace"
+        >
+          I{imp}
+        </text>
+      ))}
+      {/* Row labels L5..L1 */}
+      {[5, 4, 3, 2, 1].map((l, row) => (
+        <text
+          key={`l-${l}`}
+          x={startX - 10}
+          y={startY + row * step + cell / 2 + 3}
+          textAnchor="end"
+          fill="currentColor"
+          fillOpacity={l === likelihood ? 0.95 : 0.5}
+          fontSize="10"
+          fontWeight={l === likelihood ? "700" : "500"}
+          fontFamily="monospace"
+        >
+          L{l}
+        </text>
+      ))}
       {[5, 4, 3, 2, 1].map((l, row) =>
         [1, 2, 3, 4, 5].map((imp, col) => {
           const val = l * imp;
@@ -249,7 +298,7 @@ export function Risk2DFallback({
                 height={cell}
                 rx="5"
                 fill={fill}
-                fillOpacity={isCur ? 0.55 : isAfter ? 0.35 : 0.16}
+                fillOpacity={isCur ? 0.55 : isAfter ? 0.35 : imp === impact ? 0.24 : 0.14}
                 stroke={isCur ? "#ffffff" : isAfter ? STROKE.green : fill}
                 strokeOpacity={isCur || isAfter ? 1 : 0.45}
                 strokeWidth={isCur || isAfter ? 2.2 : 1}
@@ -260,11 +309,11 @@ export function Risk2DFallback({
                 textAnchor="middle"
                 fill="currentColor"
                 fillOpacity={isCur ? 1 : 0.78}
-                fontSize="11"
+                fontSize="10.5"
                 fontWeight={isCur ? "700" : "500"}
                 fontFamily="monospace"
               >
-                {val}
+                {val}{isCur ? "◆" : isAfter ? "○" : ""}
               </text>
             </g>
           );
@@ -273,8 +322,8 @@ export function Risk2DFallback({
       {afterLikelihood !== likelihood && (
         <line x1={curX} y1={curY} x2={curX} y2={aftY} stroke={STROKE.green} strokeWidth="2.5" strokeDasharray="4 3" />
       )}
-      <text x="210" y="232" textAnchor="middle" fill="currentColor" fillOpacity="0.6" fontSize="11" fontFamily="sans-serif">
-        5x5 Risk Terrain (L={likelihood} x I={impact} = {likelihood * impact})
+      <text x="210" y="236" textAnchor="middle" fill="currentColor" fillOpacity="0.6" fontSize="10.5" fontFamily="sans-serif">
+        5x5 Risk Terrain (L={likelihood} × I={impact} = {likelihood * impact}) · ◆ Current · ○ Target
       </text>
     </svg>
   );

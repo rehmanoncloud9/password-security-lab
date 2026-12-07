@@ -204,7 +204,9 @@ export function RiskScreen({
           />
         </div>
         <div className="stage-hud-bottom">
-          <div className="hud-chip">White diamond marks current risk · Green ring marks after-improvement target</div>
+          <div className="hud-chip">
+            Impact (I1–I5) × Likelihood (L1–L5) · White diamond: current · Green arc: reduction target
+          </div>
           <div className="hud-chip">Drag to rotate</div>
         </div>
       </div>
