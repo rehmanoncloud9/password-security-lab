@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Color, Object3D, type Group, type InstancedMesh } from "three";
 import { roundedBox } from "./kit/geo";
-import { damp, safeDt } from "./kit/math";
+import { damp, FLOOR_Y, safeDt } from "./kit/math";
 import { SceneStudio } from "./SceneStudio";
 import { Stage3D } from "./kit/Stage3D";
 import { SpatialMeter3D } from "./SpatialMeter3D";
@@ -14,8 +14,10 @@ const INPUT_COLOR = new Color("#cfd8ea");
 const ALICE_DIVERGE = new Color("#30c46b");
 const BOB_DIVERGE = new Color("#58b8ff");
 
-function DualStreamRefinery({ kind }: { kind: StorageKind }) {
+function DualStreamRefinery({ kind, iterations = 25_000 }: { kind: StorageKind; iterations?: number | undefined }) {
   const rotor = useRef<Group>(null);
+  const gearTop = useRef<Group>(null);
+  const gearBot = useRef<Group>(null);
   const ivBeacon = useRef<Group>(null);
   const saltA = useRef<Group>(null);
   const saltB = useRef<Group>(null);
@@ -46,18 +48,27 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }, [color]);
 
+  const iterFactor = Math.min(2.2, 0.8 + (iterations / 100_000) * 1.4);
+
   useFrame(({ clock }, delta) => {
     const dt = safeDt(delta);
     const t = clock.getElapsedTime();
-    speed.current = damp(speed.current, kind === "pbkdf2" ? 1.85 : kind === "aes-gcm" ? 1.05 : 0.72, 3, dt);
+    const targetSpeed = kind === "pbkdf2" ? 1.45 * iterFactor : kind === "aes-gcm" ? 1.05 : kind === "plaintext" ? 0.25 : 0.75;
+    speed.current = damp(speed.current, targetSpeed, 3, dt);
     angle.current += speed.current * dt;
-    if (rotor.current) rotor.current.rotation.y = angle.current;
-    if (ivBeacon.current) ivBeacon.current.rotation.z = -angle.current * 1.4;
-    if (saltA.current) saltA.current.position.y = 0.72 + Math.sin(t * 2.5) * 0.14;
-    if (saltB.current) saltB.current.position.y = -0.1 + Math.cos(t * 2.5) * 0.14;
+
+    if (rotor.current) rotor.current.rotation.y = kind === "plaintext" || kind === "base64" ? 0 : angle.current;
+    if (gearTop.current) gearTop.current.rotation.z = angle.current * 1.4;
+    if (gearBot.current) gearBot.current.rotation.z = -angle.current * 1.4;
+    if (ivBeacon.current) ivBeacon.current.rotation.z = -angle.current * 1.5;
+
+    // Symmetric salt crystal injectors feeding down into Alice (+0.58) and up into Bob (-0.58)
+    if (saltA.current) saltA.current.position.y = 0.94 + Math.sin(t * 2.6) * 0.09;
+    if (saltB.current) saltB.current.position.y = -0.94 - Math.sin(t * 2.6) * 0.09;
+
     for (let i = 0; i < coils.current.length; i++) {
       const c = coils.current[i];
-      if (c) c.scale.setScalar(1 + Math.sin(t * 4.5 - i * 0.65) * 0.055);
+      if (c) c.scale.setScalar(1 + Math.sin(t * (3.5 * iterFactor) - i * 0.7) * 0.06);
     }
 
     const m = packets.current;
@@ -66,8 +77,9 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
         const lane = i % 2 === 0 ? 1 : -1;
         const p = (t * 0.34 + Math.floor(i / 2) / (PACKETS / 2)) % 1;
         const x = -1.72 + p * 3.44;
-        const inside = Math.abs(x) < 0.55;
-        dummy.position.set(x, lane * 0.58 * (inside ? 1 - (0.55 - Math.abs(x)) : 1), 0);
+        // Packets ride cleanly along the straight glass conduits (y = ±0.58) and pass into the chamber
+        const inside = Math.abs(x) < 0.48;
+        dummy.position.set(x, lane * 0.58, 0);
         dummy.scale.setScalar(inside ? 0.001 : 0.068);
         dummy.updateMatrix();
         m.setMatrixAt(i, dummy.matrix);
@@ -84,17 +96,29 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
   const bobOutColor = sameOutput ? color : "#58b8ff";
 
   return (
-    <group position={[0, 0.1, 0]}>
-      {/* Translucent Glass Conduit Tubes + Metallic Flanges for Alice & Bob streams */}
+    <group position={[0, 0.05, 0]}>
+      {/* Grounded Refinery Chassis & Support Stanchions */}
+      <group position={[0, FLOOR_Y - 0.05, 0]}>
+        <mesh geometry={roundedBox(4.5, 0.14, 1.35, 0.04)} position={[0, 0.07, 0]}>
+          <meshStandardMaterial color="#1a202e" metalness={0.86} roughness={0.28} />
+        </mesh>
+        {[-1.95, 0, 1.95].map((sx) => (
+          <mesh key={sx} geometry={roundedBox(0.14, 1.45, 0.24, 0.03)} position={[sx, 0.78, 0]}>
+            <meshStandardMaterial color="#273045" metalness={0.85} roughness={0.26} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Translucent Glass Conduit Tubes + Metallic Flanges for Alice (top) & Bob (bottom) */}
       {[0.58, -0.58].map((y) => (
         <group key={y} position={[0, y, 0]}>
           <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.095, 0.095, 3.45, 20]} />
-            <meshPhysicalMaterial color="#8fa8d4" transparent opacity={0.14} roughness={0.12} metalness={0.1} depthWrite={false} />
+            <cylinderGeometry args={[0.095, 0.095, 3.48, 20]} />
+            <meshPhysicalMaterial color="#8fa8d4" transparent opacity={0.16} roughness={0.1} metalness={0.1} depthWrite={false} />
           </mesh>
-          {[-1.55, 1.55].map((fx) => (
+          {[-1.55, -0.56, 0.56, 1.55].map((fx) => (
             <mesh key={fx} position={[fx, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-              <torusGeometry args={[0.115, 0.022, 12, 24]} />
+              <torusGeometry args={[0.118, 0.022, 12, 24]} />
               <meshStandardMaterial color="#58637a" metalness={0.88} roughness={0.22} />
             </mesh>
           ))}
@@ -102,24 +126,33 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
       ))}
 
       {/* Alice (upper stream) and Bob (lower stream) identical inputs */}
-      <mesh geometry={roundedBox(0.48, 0.32, 0.32, 0.05)} position={[-1.95, 0.58, 0]}>
+      <mesh geometry={roundedBox(0.5, 0.34, 0.34, 0.05)} position={[-1.95, 0.58, 0]}>
         <meshStandardMaterial color="#cfd8ea" metalness={0.55} roughness={0.24} />
       </mesh>
-      <mesh geometry={roundedBox(0.48, 0.32, 0.32, 0.05)} position={[-1.95, -0.58, 0]}>
+      <mesh geometry={roundedBox(0.5, 0.34, 0.34, 0.05)} position={[-1.95, -0.58, 0]}>
         <meshStandardMaterial color="#cfd8ea" metalness={0.55} roughness={0.24} />
       </mesh>
 
-      {/* Salt Crystal Injectors for Salted / PBKDF2 */}
+      {/* Symmetric Salt Crystal Injectors for Salted SHA-256 & PBKDF2 */}
       {(kind === "sha256-salt" || kind === "pbkdf2") && (
         <>
-          <group ref={saltA} position={[-1.1, 0.72, 0]}>
-            <mesh geometry={roundedBox(0.26, 0.26, 0.26, 0.04)}>
-              <meshStandardMaterial color="#30c46b" emissive="#30c46b" emissiveIntensity={0.55} metalness={0.35} roughness={0.2} />
+          {/* Injector collars mounted around Alice & Bob intake pipes */}
+          <mesh position={[-1.05, 0.68, 0]}>
+            <cylinderGeometry args={[0.07, 0.1, 0.22, 16]} />
+            <meshStandardMaterial color="#3c4760" metalness={0.88} roughness={0.22} />
+          </mesh>
+          <mesh position={[-1.05, -0.68, 0]}>
+            <cylinderGeometry args={[0.1, 0.07, 0.22, 16]} />
+            <meshStandardMaterial color="#3c4760" metalness={0.88} roughness={0.22} />
+          </mesh>
+          <group ref={saltA} position={[-1.05, 0.94, 0]}>
+            <mesh geometry={roundedBox(0.24, 0.24, 0.24, 0.04)}>
+              <meshStandardMaterial color="#30c46b" emissive="#30c46b" emissiveIntensity={0.6} metalness={0.35} roughness={0.2} />
             </mesh>
           </group>
-          <group ref={saltB} position={[-1.1, -0.1, 0]}>
-            <mesh geometry={roundedBox(0.26, 0.26, 0.26, 0.04)}>
-              <meshStandardMaterial color="#58b8ff" emissive="#4d94ff" emissiveIntensity={0.55} metalness={0.35} roughness={0.2} />
+          <group ref={saltB} position={[-1.05, -0.94, 0]}>
+            <mesh geometry={roundedBox(0.24, 0.24, 0.24, 0.04)}>
+              <meshStandardMaterial color="#58b8ff" emissive="#4d94ff" emissiveIntensity={0.6} metalness={0.35} roughness={0.2} />
             </mesh>
           </group>
         </>
@@ -129,39 +162,53 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
       <group ref={rotor} position={[0, 0, 0]}>
         {kind === "plaintext" && (
           <group>
-            <mesh geometry={roundedBox(1.1, 1.55, 0.65, 0.08)}>
-              <meshPhysicalMaterial color={color} transparent opacity={0.24} roughness={0.1} transmission={0.3} />
+            {/* Open transparent glass frame: passwords pass straight through exposed */}
+            <mesh geometry={roundedBox(1.06, 1.5, 0.62, 0.08)}>
+              <meshPhysicalMaterial color={color} transparent opacity={0.16} roughness={0.08} depthWrite={false} />
             </mesh>
-            <mesh geometry={roundedBox(1.14, 1.59, 0.69, 0.08)}>
-              <meshBasicMaterial color={color} wireframe transparent opacity={0.3} />
+            <mesh geometry={roundedBox(1.1, 1.54, 0.66, 0.08)}>
+              <meshBasicMaterial color={color} wireframe transparent opacity={0.38} />
             </mesh>
           </group>
         )}
         {kind === "base64" && (
           <group>
-            <mesh position={[0, 0.45, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.44, 0.44, 0.4, 12]} />
-              <meshStandardMaterial color={color} metalness={0.75} roughness={0.22} />
-            </mesh>
-            <mesh position={[0, -0.45, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.44, 0.44, 0.4, 12]} />
-              <meshStandardMaterial color={color} metalness={0.75} roughness={0.22} />
-            </mesh>
+            {/* Twin counter-rotating reversible encoding wheels */}
+            <group ref={gearTop} position={[0, 0.44, 0]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.42, 0.42, 0.36, 8]} />
+                <meshStandardMaterial color={color} metalness={0.75} roughness={0.22} />
+              </mesh>
+              <mesh rotation={[0, 0, 0]}>
+                <torusGeometry args={[0.45, 0.03, 12, 32]} />
+                <meshStandardMaterial color="#ffd485" emissive={color} emissiveIntensity={0.45} />
+              </mesh>
+            </group>
+            <group ref={gearBot} position={[0, -0.44, 0]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.42, 0.42, 0.36, 8]} />
+                <meshStandardMaterial color={color} metalness={0.75} roughness={0.22} />
+              </mesh>
+              <mesh rotation={[0, 0, 0]}>
+                <torusGeometry args={[0.45, 0.03, 12, 32]} />
+                <meshStandardMaterial color="#ffd485" emissive={color} emissiveIntensity={0.45} />
+              </mesh>
+            </group>
           </group>
         )}
         {kind === "aes-gcm" && (
           <group>
-            <mesh geometry={roundedBox(1.0, 1.25, 0.85, 0.09)}>
-              <meshStandardMaterial color={color} metalness={0.68} roughness={0.22} />
+            <mesh geometry={roundedBox(1.0, 1.32, 0.82, 0.09)}>
+              <meshStandardMaterial color={color} metalness={0.7} roughness={0.22} />
             </mesh>
             <mesh rotation={[Math.PI / 2, 0, 0]}>
               <torusGeometry args={[0.84, 0.05, 18, 48]} />
-              <meshStandardMaterial color="#a6c8ff" emissive="#4d94ff" emissiveIntensity={0.55} />
+              <meshStandardMaterial color="#a6c8ff" emissive="#4d94ff" emissiveIntensity={0.6} />
             </mesh>
             <group ref={ivBeacon}>
               <mesh position={[0.84, 0, 0]}>
-                <octahedronGeometry args={[0.12, 0]} />
-                <meshStandardMaterial color="#ffffff" emissive="#6aa8ff" emissiveIntensity={1.1} />
+                <octahedronGeometry args={[0.13, 0]} />
+                <meshStandardMaterial color="#ffffff" emissive="#6aa8ff" emissiveIntensity={1.2} />
               </mesh>
             </group>
           </group>
@@ -170,21 +217,21 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
           <group>
             <mesh>
               <octahedronGeometry args={[0.88, 0]} />
-              <meshPhysicalMaterial color={color} emissive={color} emissiveIntensity={0.32} metalness={0.55} roughness={0.18} clearcoat={1} />
+              <meshPhysicalMaterial color={color} emissive={color} emissiveIntensity={0.34} metalness={0.55} roughness={0.18} clearcoat={1} />
             </mesh>
             <mesh>
-              <octahedronGeometry args={[0.93, 0]} />
-              <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.18} />
+              <octahedronGeometry args={[0.94, 0]} />
+              <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.2} />
             </mesh>
           </group>
         )}
         {kind === "pbkdf2" && (
           <group>
-            {[-0.45, -0.22, 0, 0.22, 0.45].map((y, idx) => (
+            {[-0.48, -0.24, 0, 0.24, 0.48].map((y, idx) => (
               <group key={idx} ref={(el) => { coils.current[idx] = el; }} position={[0, y, 0]}>
                 <mesh rotation={[Math.PI / 2, 0, 0]}>
-                  <torusGeometry args={[0.78 - Math.abs(idx - 2) * 0.1, 0.045, 16, 48]} />
-                  <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.5} metalness={0.78} roughness={0.18} />
+                  <torusGeometry args={[0.78 - Math.abs(idx - 2) * 0.09, 0.045, 16, 48]} />
+                  <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.55} metalness={0.78} roughness={0.18} />
                 </mesh>
               </group>
             ))}
@@ -199,24 +246,24 @@ function DualStreamRefinery({ kind }: { kind: StorageKind }) {
 
       {/* Output Streams: Identical vs Divergent */}
       <mesh geometry={roundedBox(0.56, 0.36, 0.36, 0.05)} position={[1.95, 0.58, 0]}>
-        <meshStandardMaterial color={aliceOutColor} emissive={aliceOutColor} emissiveIntensity={0.38} metalness={0.5} roughness={0.25} />
+        <meshStandardMaterial color={aliceOutColor} emissive={aliceOutColor} emissiveIntensity={0.42} metalness={0.5} roughness={0.25} />
       </mesh>
       <mesh geometry={roundedBox(0.56, 0.36, 0.36, 0.05)} position={[1.95, -0.58, 0]}>
-        <meshStandardMaterial color={bobOutColor} emissive={bobOutColor} emissiveIntensity={0.38} metalness={0.5} roughness={0.25} />
+        <meshStandardMaterial color={bobOutColor} emissive={bobOutColor} emissiveIntensity={0.42} metalness={0.5} roughness={0.25} />
       </mesh>
     </group>
   );
 }
 
-export default function StorageMachineScene({ kind }: { kind: StorageKind }) {
+export default function StorageMachineScene({ kind, iterations }: { kind: StorageKind; iterations?: number | undefined }) {
   const accent =
     kind === "plaintext" ? "#e5484d" : kind === "base64" || kind === "sha256" ? "#f5a623" : kind === "aes-gcm" ? "#4d94ff" : "#30c46b";
   const ratio =
     kind === "plaintext" ? 0.05 : kind === "base64" ? 0.15 : kind === "sha256" ? 0.4 : kind === "aes-gcm" ? 0.72 : kind === "sha256-salt" ? 0.85 : 1;
   return (
-    <Stage3D camera={{ position: [0.3, 0.9, 4.9] }}>
+    <Stage3D camera={{ position: [0.25, 0.85, 5.1] }}>
       <SceneStudio accentColor={accent}>
-        <DualStreamRefinery kind={kind} />
+        <DualStreamRefinery kind={kind} iterations={iterations} />
         <SpatialMeter3D ratio={ratio} color={accent} position={[0, -1.98, 1.55]} />
       </SceneStudio>
     </Stage3D>

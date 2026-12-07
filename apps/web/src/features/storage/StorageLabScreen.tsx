@@ -459,7 +459,7 @@ export function StorageLabScreen({
       <div className="cockpit-stage" role="img" aria-label={`3D Dual-Stream Storage Refinery for ${meta.label}`}>
         <div className="stage-canvas">
           <Safe3D fallback={<Storage2DFallback kind={kind} />}>
-            <StorageMachine kind={kind} />
+            <StorageMachine kind={kind} iterations={debouncedIterations} />
           </Safe3D>
         </div>
         <div className="stage-hud-top">
@@ -475,7 +475,9 @@ export function StorageLabScreen({
           />
         </div>
         <div className="stage-hud-bottom">
-          <div className="hud-chip">{meta.verdict}</div>
+          <div className="hud-chip">
+            <strong>Upper:</strong> Alice · <strong>Lower:</strong> Bob · {sameStored ? "Identical output (exposure)" : "Divergent outputs"}
+          </div>
           <div className="hud-chip">Drag to rotate</div>
         </div>
       </div>
