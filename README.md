@@ -72,10 +72,10 @@ npm run test:canary  # Runtime canary asserting 0 network, storage, or log leaks
 ## Repository Structure
 
 ```text
-packages/core/src/   # Pure TypeScript engine (analyzer, crypto, attacks, risk, CSPRNG, EFF wordlist)
-apps/web/src/        # React 19 UI, Web Worker, shared 3D kit, 6 interactive 3D scenes, 2D SVG fallbacks
-scripts/             # Boundary linter, WCAG contrast checker, and runtime privacy canary
-docs/                # Academic architecture, algorithms, testing, and viva guides
+packages/core/src/   # Pure TypeScript engine (analyzer, crypto, attacks, risk, CSPRNG, EFF wordlist).
+apps/web/src/        # React 19 UI, Web Worker, shared 3D kit, 6 interactive 3D scenes, 2D SVG fallbacks.
+scripts/             # Boundary linter, WCAG contrast checker, and runtime privacy canary.
+docs/                # Academic architecture, algorithms, testing, and viva guides.
 ```
 
 ---
