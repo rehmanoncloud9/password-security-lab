@@ -41,15 +41,28 @@ This document maps every implemented mechanism in **Password Security Analyzer**
 - **SHA-256:** One-way digest with no decryption key.
 
 ### D. Dictionary & Pattern Attacks (`runDictionaryAttack`, `runPatternAttack`)
-- **Purpose:** Demonstrate how attackers prioritize known passwords and rule mutations.
-- **Implementation:** Builds candidates from the bundled 1,000-entry common password dataset plus capitalization, leetspeak (`@`, `0`, `1`, `3`, `$`), suffix variants (`1`, `1!`, `123`, `!`, `2024`, `2025`), keyboard walks, years, and famous phrases, capped at 5,000 attempts inside a Web Worker.
-- **Complexity:** $O(1)$ per Set/equality check; $O(|D|)$ bounded linear scan.
+- **Purpose:** Demonstrate how attackers prioritize known passwords and rule mutations before ever trying brute force.
+- **Ranked candidate pipeline (`runDictionaryAttack`):**
+  1. **Tier 1 — exact blocklist:** all 1,000 bundled entries in their original priority order.
+  2. **Tier 2 — core transformations:** the top ~300 roots receive capitalize, UPPERCASE, reverse, vowel leet, basic leet, aggressive leet, capitalized vowel leet, uppercase vowel leet, and reverse/de-leet substitutions.
+  3. **Tier 3 — prefix/suffix families:** the top ~100 roots receive numeric suffixes (`1`, `12`, `123`, `1234`), common affixes (`1!`, `!`, `!!`, `@`, `#`, `$`), numeric patterns (`99`, `007`), years (`2019`–`2026`), and matching prefixes.
+  4. **Tier 4 — combined rules:** case and leet bases for the top ~50 roots combined with common numeric, symbol, and year suffixes.
+- **Leet rules:** vowel (`a→@`, `e→3`, `i→1`, `o→0`), basic (`a→@`, `e→3`, `i→1`, `o→0`, `s→$`), aggressive (`a→4`, `b→8`, `e→3`, `g→9`, `i→!`, `o→0`, `s→5`, `t→7`), plus separate reverse substitutions (`4→a`, `7→t`, `5→s`, `!→i`).
+- **Deduplication & ordering:** a `Set<string>` yields each candidate once while preserving first-seen priority; candidate ordering is fully deterministic.
+- **Attempt semantics:** the lazy generator is consumed only up to the 5,000-attempt ceiling. `capped` is `true` only when at least one additional unique candidate exists beyond the budget. An exactly exhausted pipeline reports `capped: false`, and a successful match is never capped.
+- **Pattern attack:** keyboard walks, repeated characters, years, and root+suffix templates, bounded to its generated template list.
+- **Complexity:** $O(1)$ average per `Set`/equality check; at most 5,000 candidate tests per run. Real-world wordlists and rule engines are orders of magnitude larger, so an unsuccessful simulation is not proof of safety.
 
 ### E. Brute-Force Search & Time Estimation (`runBruteForceAttack`, `computeSearchSpace`, `estimateCrackingTime`)
-- **Formula:** $\text{Search Space} = N^L$, where $N$ is the character-set size and $L$ is length.
-- **Implementation:** Odometer-style lexicographical generator over restricted alphabets (`0-9` $N=10$, `a-z` $N=26$, `a-z0-9` $N=36$) capped at 150,000 attempts inside a Web Worker.
+- **Formula:** $\text{Search Space} = N^L$, where $N$ is the character-set size and $L$ is the target length in Unicode code points (`Array.from(target).length`).
+- **Out-of-charset precheck:** every target code point must exist in the selected charset. If any character is outside the charset, the run returns immediately with zero attempts, `capped: false`, and the `Out of Bounds` label; no candidates are generated or counted.
+- **Fixed-length enumeration:** every candidate has exactly the target's length. The generator does not sweep lengths $1..L$, so the implemented candidate space matches the UI's $N^L$ model.
+- **Tiered ordering:** digits-only candidates run first when the charset contains digits, lowercase-only candidates run second when it contains lowercase, and the remaining full-charset candidates run last. The full phase skips candidates composed entirely of digits or entirely of lowercase letters, eliminating cross-phase duplicates without storing a large `Set`.
+- **Odometer:** a reusable `Int32Array` index buffer advances lexicographically; comparison is index-based and stops at the first mismatching character. Strings are constructed only when a candidate is sampled, reported, matched, or needed for the final progress state.
+- **Attempt budget:** at most `min(requested, 150,000)` actual tests. `capped` is `!matched && budgetExhausted`, where budget exhaustion requires both reaching the limit and $N^L$ exceeding it. Reaching exactly the final candidate is exhaustion rather than truncation, and a successful match is never capped.
+- **Progress:** reported approximately every 10,000 actual attempts plus a final state; skipped duplicate candidates are never counted as attempts.
 - **Overflow-Safe Estimation:** `estimateCrackingTime(N, L, rate)` computes $\log_{10}(\text{seconds}) = L \log_{10}(N) + \log_{10}(0.5) - \log_{10}(\text{rate})$ to estimate average exhaustive time for offline GPUs ($10^{10}$/s) and online rate-limited endpoints ($10$/s) without IEEE-754 overflow.
-- **Complexity:** $O(N^L)$ worst-case exhaustive time; `computeSearchSpace` uses exact `BigInt` arithmetic up to $L \le 40$.
+- **Complexity:** $O(N^L)$ worst-case exhaustive time, bounded to 150,000 tests in the browser demo; `computeSearchSpace` uses exact `BigInt` arithmetic up to $L \le 40$. Bounded simulation results are not a definitive measurement of real-world password strength.
 
 ### F. Theoretical Entropy ($H = L \times \log_2 N$)
 - **Formula:** $H = L \times \log_2(N)$.

@@ -119,37 +119,134 @@ function capitalize(s: string): string {
   return s.length ? s[0]!.toUpperCase() + s.slice(1) : s;
 }
 
-function toBasicLeet(s: string): string {
-  return s.replace(/a/gi, "@").replace(/o/gi, "0").replace(/i/gi, "1").replace(/e/gi, "3").replace(/s/gi, "$");
+function reverse(s: string): string {
+  return Array.from(s).reverse().join("");
 }
 
+/** Vowel-only substitutions: a→@, e→3, i→1, o→0 (s is left intact). */
 function toVowelLeet(s: string): string {
   return s.replace(/a/gi, "@").replace(/o/gi, "0").replace(/i/gi, "1").replace(/e/gi, "3");
 }
 
-function expandDictionaryCandidates(includeVariants: boolean, maxAttempts: number): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  const push = (w: string) => {
-    if (out.length >= maxAttempts || seen.has(w)) return;
-    seen.add(w);
-    out.push(w);
-  };
+/** Canonical basic leet: a→@, e→3, i→1, o→0, s→$. */
+function toBasicLeet(s: string): string {
+  return s
+    .replace(/a/gi, "@")
+    .replace(/e/gi, "3")
+    .replace(/i/gi, "1")
+    .replace(/o/gi, "0")
+    .replace(/s/gi, "$");
+}
 
-  for (const word of COMMON_PASSWORDS_1000) push(word);
-  if (includeVariants) {
-    const suffixes = ["1", "123", "!", "2024", "2025", "1!"];
-    for (const word of COMMON_PASSWORDS_1000.slice(0, 260)) {
-      push(capitalize(word));
-      push(toVowelLeet(word));
-      push(capitalize(toVowelLeet(word)));
-      push(toBasicLeet(word));
-      push(capitalize(toBasicLeet(word)));
-      for (const suf of suffixes) {
-        push(word + suf);
-        push(capitalize(word) + suf);
-      }
+/** Aggressive leet: a→4, e→3, i→!, o→0, s→5, t→7, g→9, b→8. */
+function toAggressiveLeet(s: string): string {
+  return s
+    .replace(/a/gi, "4")
+    .replace(/b/gi, "8")
+    .replace(/e/gi, "3")
+    .replace(/g/gi, "9")
+    .replace(/i/gi, "!")
+    .replace(/o/gi, "0")
+    .replace(/s/gi, "5")
+    .replace(/t/gi, "7");
+}
+
+/** Reverse (de-leet) substitutions kept as a separate deterministic rule. */
+function toAggressiveDeLeet(s: string): string {
+  return s.replace(/4/g, "a").replace(/7/g, "t").replace(/5/g, "s").replace(/!/g, "i");
+}
+
+/** Uppercase vowel leet, e.g. password → P@SSW0RD. */
+function toUppercaseLeet(s: string): string {
+  return toVowelLeet(s).toUpperCase();
+}
+
+const CORE_TRANSFORM_ROOTS = 300;
+const AFFIX_ROOTS = 100;
+const COMBINED_RULE_ROOTS = 50;
+
+const NUMERIC_SUFFIXES = ["1", "12", "123", "1234"] as const;
+const COMMON_SUFFIXES = ["1!", "!", "!!", "@", "#", "$"] as const;
+const NUMERIC_PATTERNS = ["99", "007"] as const;
+const YEARS = ["2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"] as const;
+const COMMON_PREFIXES = ["!", "@", "#"] as const;
+const COMBINED_SUFFIXES = [
+  "1", "12", "123", "1234", "1!", "!", "!!", "@", "#", "$",
+  "99", "007", "2023", "2024", "2025", "2026",
+] as const;
+
+/**
+ * Deterministic, ranked dictionary candidate pipeline.
+ * Order: exact blocklist → core transformations → prefix/suffix families →
+ * combined case + leet + suffix rules. A Set guarantees every yielded value is
+ * unique while preserving first-seen priority.
+ */
+function* dictionaryCandidateGenerator(includeVariants: boolean): Generator<string> {
+  const seen = new Set<string>();
+
+  function* emit(candidates: Iterable<string>): Generator<string> {
+    for (const candidate of candidates) {
+      if (seen.has(candidate)) continue;
+      seen.add(candidate);
+      yield candidate;
     }
+  }
+
+  // Tier 1 — exact blocklist, original order.
+  yield* emit(COMMON_PASSWORDS_1000);
+  if (!includeVariants) return;
+
+  // Tier 2 — core transformations for the highest-priority roots.
+  for (const word of COMMON_PASSWORDS_1000.slice(0, CORE_TRANSFORM_ROOTS)) {
+    yield* emit([
+      capitalize(word),
+      word.toUpperCase(),
+      reverse(word),
+      toVowelLeet(word),
+      toBasicLeet(word),
+      toAggressiveLeet(word),
+      capitalize(toVowelLeet(word)),
+      toUppercaseLeet(word),
+      toAggressiveDeLeet(word),
+    ]);
+  }
+
+  // Tier 3 — prefix and suffix families for the top roots.
+  for (const word of COMMON_PASSWORDS_1000.slice(0, AFFIX_ROOTS)) {
+    for (const suffix of NUMERIC_SUFFIXES) yield* emit([word + suffix]);
+    for (const suffix of COMMON_SUFFIXES) yield* emit([word + suffix]);
+    for (const suffix of NUMERIC_PATTERNS) yield* emit([word + suffix]);
+    for (const year of YEARS) yield* emit([word + year]);
+    for (const prefix of COMMON_PREFIXES) yield* emit([prefix + word]);
+    for (const year of YEARS) yield* emit([year + word]);
+  }
+
+  // Tier 4 — combined case/leet transformations with common suffixes.
+  for (const word of COMMON_PASSWORDS_1000.slice(0, COMBINED_RULE_ROOTS)) {
+    const bases = [
+      capitalize(word),
+      word.toUpperCase(),
+      toVowelLeet(word),
+      toBasicLeet(word),
+      toAggressiveLeet(word),
+      capitalize(toVowelLeet(word)),
+      capitalize(toBasicLeet(word)),
+      capitalize(toAggressiveLeet(word)),
+      toUppercaseLeet(word),
+    ];
+    for (const base of bases) {
+      for (const suffix of COMBINED_SUFFIXES) yield* emit([base + suffix]);
+    }
+  }
+}
+
+/** Bounded wrapper retained for callers that need a materialized candidate list. */
+function expandDictionaryCandidates(includeVariants: boolean, maxAttempts: number): string[] {
+  const out: string[] = [];
+  if (maxAttempts <= 0) return out;
+  for (const candidate of dictionaryCandidateGenerator(includeVariants)) {
+    out.push(candidate);
+    if (out.length >= maxAttempts) break;
   }
   return out;
 }
@@ -160,12 +257,23 @@ export function runDictionaryAttack(
 ): AttackResult {
   const start = performance.now();
   const maxAttempts = clampAttempts(options.maxAttempts, MAX_DICTIONARY_ATTEMPTS);
-  const candidates = expandDictionaryCandidates(options.includeVariants !== false, maxAttempts);
+  const includeVariants = options.includeVariants !== false;
   const sampled: string[] = [];
   let attempts = 0;
   let matched = false;
+  let truncated = false;
 
-  for (const guess of candidates) {
+  const iterator = dictionaryCandidateGenerator(includeVariants)[Symbol.iterator]();
+  while (true) {
+    const next = iterator.next();
+    if (next.done) break;
+    // Look ahead by one unique candidate so truncation is reported only when an
+    // additional candidate genuinely exists beyond the attempt ceiling.
+    if (attempts >= maxAttempts) {
+      truncated = true;
+      break;
+    }
+    const guess = next.value;
     attempts++;
     if (attempts <= 6 || attempts % 120 === 0) sampled.push(guess);
     if (attempts % 250 === 0) options.onProgress?.({ attempts, currentGuess: guess });
@@ -177,23 +285,35 @@ export function runDictionaryAttack(
   }
 
   const elapsedMs = Math.max(0.1, performance.now() - start);
-  const space = candidates.length.toLocaleString("en-US");
+  const capped = !matched && truncated;
+  const candidateSpace = truncated
+    ? maxAttempts
+    : matched
+      ? (includeVariants ? maxAttempts : COMMON_PASSWORDS_1000.length)
+      : attempts;
+  const ruleFamilies = includeVariants
+    ? "the exact blocklist, capitalization/uppercase/reverse rules, vowel/basic/aggressive leet, numeric and year prefix/suffix families, and combined case+leet+suffix rules"
+    : "the exact 1,000-entry blocklist";
+  const explanation = matched
+    ? `Matched at ranked candidate #${attempts.toLocaleString("en-US")} using ${ruleFamilies}. This bounded simulation is not a real-world cracking benchmark.`
+    : capped
+      ? `Stopped at the ${maxAttempts.toLocaleString("en-US")}-candidate ceiling after applying ${ruleFamilies}; additional unique ranked candidates were not tested. Absence here is not proof of safety.`
+      : `Exhausted all ${attempts.toLocaleString("en-US")} ranked candidates generated by ${ruleFamilies} without a match. Real-world wordlists are far larger, so absence here is not proof of safety.`;
+
   return {
     mode: "dictionary",
     matched,
     attempts,
     maxAttempts,
     elapsedMs,
-    charsetSize: candidates.length,
+    charsetSize: candidateSpace,
     targetLength: Array.from(target).length,
-    searchSpaceExact: space,
-    searchSpaceScientific: `${candidates.length} candidates`,
-    capped: !matched && attempts >= maxAttempts,
+    searchSpaceExact: candidateSpace.toLocaleString("en-US"),
+    searchSpaceScientific: `${candidateSpace} candidates`,
+    capped,
     sampledGuesses: sampled.slice(-8),
     difficultyLabel: matched ? (attempts <= 200 ? "Instant" : "Trivial") : "Bounded Resist",
-    explanation: matched
-      ? `Matched in ${attempts.toLocaleString("en-US")} dictionary attempts. Attackers test high-frequency words and simple rules before ever trying brute force.`
-      : `Not found in this ${attempts.toLocaleString("en-US")}-entry educational dictionary run. Real-world wordlists contain billions of entries, so absence here is not proof of safety.`,
+    explanation,
   };
 }
 
@@ -267,13 +387,27 @@ export function runPatternAttack(
   };
 }
 
+/**
+ * Total distinct candidates across the tiered phases equals the full N^L space.
+ * Exact BigInt arithmetic matches computeSearchSpace up to L = 40; beyond that,
+ * N >= 2 dwarfs the clamped attempt budget, so a sentinel above the budget is
+ * sufficient to distinguish truncation from genuine exhaustion.
+ */
+function bruteForceCandidateCount(n: number, l: number): bigint {
+  if (n <= 0 || l <= 0) return 0n;
+  if (n === 1) return 1n;
+  if (l <= 40) return BigInt(n) ** BigInt(l);
+  return BigInt(MAX_BRUTE_FORCE_ATTEMPTS) + 1n;
+}
+
 export function runBruteForceAttack(
   target: string,
   options: { charset?: AttackCharset; maxAttempts?: number; onProgress?: (p: AttackProgress) => void } = {},
 ): AttackResult {
   const start = performance.now();
   const charsetKey = options.charset ?? "lower-digits";
-  const alphabet = ATTACK_CHARSETS[charsetKey].chars;
+  const charsetDefinition = (ATTACK_CHARSETS as Record<string, { label: string; chars: string } | undefined>)[charsetKey];
+  const alphabet = charsetDefinition?.chars ?? "";
   const n = alphabet.length;
   const targetChars = Array.from(target);
   const l = targetChars.length;
@@ -298,46 +432,168 @@ export function runBruteForceAttack(
     };
   }
 
-  // Check if target contains characters outside the selected brute-force charset
+  if (n === 0) {
+    return {
+      mode: "brute-force",
+      matched: false,
+      attempts: 0,
+      maxAttempts,
+      elapsedMs: Math.max(0.1, performance.now() - start),
+      charsetSize: 0,
+      targetLength: l,
+      searchSpaceExact: "0",
+      searchSpaceScientific: "0",
+      capped: false,
+      sampledGuesses: [],
+      difficultyLabel: "Out of Bounds",
+      explanation: "The selected charset is empty, so it cannot represent the target. No guesses were generated.",
+    };
+  }
+
+  // Charset precheck: every target code point must be representable by the alphabet.
   const alphabetSet = new Set(alphabet);
-  const outsideCharset = targetChars.some((c) => !alphabetSet.has(c));
+  for (const codePoint of targetChars) {
+    if (!alphabetSet.has(codePoint)) {
+      return {
+        mode: "brute-force",
+        matched: false,
+        attempts: 0,
+        maxAttempts,
+        elapsedMs: Math.max(0.1, performance.now() - start),
+        charsetSize: n,
+        targetLength: l,
+        searchSpaceExact: space.exact,
+        searchSpaceScientific: space.scientific,
+        capped: false,
+        sampledGuesses: [],
+        difficultyLabel: "Out of Bounds",
+        explanation: `The target contains at least one character that the selected ${n}-character charset (${charsetDefinition?.label ?? charsetKey}) cannot represent, so no candidates were generated or attempted. This bounded simulation is not a real-world cracking benchmark.`,
+      };
+    }
+  }
 
   const sampled: string[] = [];
   let attempts = 0;
   let matched = false;
+  let lastGuess = "";
+  let lastReportedAttempts = 0;
 
-  // Exhaustive BFS/odometer enumeration by length 1..min(l, 6) up to maxAttempts
-  const maxEnumLen = Math.min(l, 6);
-  outer: for (let len = 1; len <= maxEnumLen; len++) {
-    const idx = new Int32Array(len);
+  const buildGuess = (alpha: string, indices: Int32Array): string => {
+    let guess = "";
+    for (let k = 0; k < l; k++) guess += alpha[indices[k]!]!;
+    return guess;
+  };
+
+  const reportProgress = (guess: string) => {
+    options.onProgress?.({ attempts, currentGuess: guess });
+    lastReportedAttempts = attempts;
+  };
+
+  // Tiered phases partition the full N^L space without duplicates:
+  // digits-only → lowercase-only → full alphabet minus the two specialized families.
+  const alphabetChars = Array.from(alphabet);
+  const digitAlphabet = alphabetChars.filter((c) => c >= "0" && c <= "9").join("");
+  const lowercaseAlphabet = alphabetChars.filter((c) => c >= "a" && c <= "z").join("");
+  const alphabetIsAllDigits = digitAlphabet.length === n;
+  const alphabetIsAllLowercase = lowercaseAlphabet.length === n;
+
+  const phases: Array<{ alphabet: string; skipSpecialized: boolean }> = [];
+  if (digitAlphabet.length > 0) phases.push({ alphabet: digitAlphabet, skipSpecialized: false });
+  if (lowercaseAlphabet.length > 0) phases.push({ alphabet: lowercaseAlphabet, skipSpecialized: false });
+  if (!alphabetIsAllDigits && !alphabetIsAllLowercase) {
+    phases.push({ alphabet, skipSpecialized: true });
+  }
+
+  // Reusable character-index buffer; never allocates per candidate.
+  const indices = new Int32Array(l);
+  outer: for (const phase of phases) {
+    const alpha = phase.alphabet;
+    const alphaSize = alpha.length;
+    indices.fill(0);
+
     while (true) {
       if (attempts >= maxAttempts) break outer;
-      attempts++;
-      let guess = "";
-      for (let k = 0; k < len; k++) guess += alphabet[idx[k]!]!;
-      if (attempts <= 6 || attempts % 10000 === 0) sampled.push(guess);
-      if (attempts % 12000 === 0) options.onProgress?.({ attempts, currentGuess: guess });
 
-      if (guess === target) {
-        matched = true;
-        sampled.push("[MATCH]");
-        break outer;
+      let skip = false;
+      if (phase.skipSpecialized) {
+        let allDigits = true;
+        let allLowercase = true;
+        for (let k = 0; k < l; k++) {
+          const ch = alpha[indices[k]!]!;
+          if (allDigits && (ch < "0" || ch > "9")) allDigits = false;
+          if (allLowercase && (ch < "a" || ch > "z")) allLowercase = false;
+          if (!allDigits && !allLowercase) break;
+        }
+        if (allDigits || allLowercase) skip = true;
       }
 
-      // Increment odometer
-      let pos = len - 1;
+      if (!skip) {
+        let equal = true;
+        for (let k = 0; k < l; k++) {
+          if (alpha[indices[k]!] !== targetChars[k]) {
+            equal = false;
+            break;
+          }
+        }
+
+        attempts++;
+        const shouldSample = attempts <= 6 || attempts % 10000 === 0;
+        const shouldReport = attempts % 10000 === 0;
+        let guess: string | undefined;
+        if (shouldSample || shouldReport || equal) {
+          guess = buildGuess(alpha, indices);
+          lastGuess = guess;
+        }
+        if (shouldSample) sampled.push(guess!);
+        if (shouldReport) reportProgress(guess!);
+        if (equal) {
+          matched = true;
+          if (sampled[sampled.length - 1] !== guess) sampled.push(guess!);
+          sampled.push("[MATCH]");
+          break outer;
+        }
+
+        if (attempts >= maxAttempts) {
+          // Build once so the final progress state names the last tested candidate.
+          if (guess === undefined) lastGuess = buildGuess(alpha, indices);
+          break outer;
+        }
+      }
+
+      // Advance the odometer without allocating intermediate strings.
+      let pos = l - 1;
       while (pos >= 0) {
-        idx[pos]!++;
-        if (idx[pos]! < n) break;
-        idx[pos] = 0;
+        const nextIndex = indices[pos]! + 1;
+        if (nextIndex < alphaSize) {
+          indices[pos] = nextIndex;
+          break;
+        }
+        indices[pos] = 0;
         pos--;
       }
       if (pos < 0) break;
     }
   }
 
+  if (attempts > 0 && attempts !== lastReportedAttempts) {
+    reportProgress(lastGuess);
+  }
+
   const elapsedMs = Math.max(0.1, performance.now() - start);
-  const capped = !matched && attempts >= maxAttempts;
+  const totalCandidates = bruteForceCandidateCount(n, l);
+  const budgetExhausted = !matched && attempts >= maxAttempts && totalCandidates > BigInt(maxAttempts);
+  const capped = budgetExhausted;
+
+  let explanation: string;
+  if (matched) {
+    explanation = `Bounded brute-force enumeration found the target after ${attempts.toLocaleString("en-US")} fixed-length candidates in ${elapsedMs.toFixed(1)} ms. This simulation is not a real-world cracking benchmark.`;
+  } else if (capped) {
+    explanation = `The attempt budget stopped enumeration after ${attempts.toLocaleString("en-US")} of ${space.exact} fixed-length candidates (N^L = ${n}^${l}); additional candidates were not tested. This is a bounded simulation, not a measurement of real-world security.`;
+  } else if (BigInt(attempts) >= totalCandidates) {
+    explanation = `Exhausted the entire fixed-length candidate space (N^L = ${n}^${l} = ${space.exact}) without a match. This is a bounded simulation, not a real-world cracking benchmark.`;
+  } else {
+    explanation = `Stopped after ${attempts.toLocaleString("en-US")} candidates without a match. This is a bounded simulation, not a measurement of real-world security.`;
+  }
 
   return {
     mode: "brute-force",
@@ -351,11 +607,7 @@ export function runBruteForceAttack(
     searchSpaceScientific: space.scientific,
     capped,
     sampledGuesses: sampled.slice(-8),
-    difficultyLabel: matched ? (attempts < 5000 ? "Instant" : "Trivial") : l >= 10 || outsideCharset ? "Out of Bounds" : "Bounded Resist",
-    explanation: matched
-      ? `Exhaustive search found the target after ${attempts.toLocaleString("en-US")} combinations in ${elapsedMs.toFixed(1)} ms.`
-      : outsideCharset
-        ? `Stopped after ${attempts.toLocaleString("en-US")} bounded guesses. The target includes characters outside this ${n}-character set, expanding the true search space.`
-        : `Stopped at the safe browser cap of ${attempts.toLocaleString("en-US")} guesses. Full N^L search space (${n}^${l} ≈ ${space.exact}) grows exponentially with length L.`,
+    difficultyLabel: matched ? (attempts < 5000 ? "Instant" : "Trivial") : l >= 10 ? "Out of Bounds" : "Bounded Resist",
+    explanation,
   };
 }
