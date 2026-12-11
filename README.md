@@ -22,7 +22,7 @@ npm run dev
 | **03** | **Attacks** | `#attacks` | Non-blocking Web Worker bounded **Dictionary**, **Brute-Force** ($N^L$ odometer), and **Pattern** simulations with **Stop** cancellation, side-by-side target comparison, mathematical GPU/online time estimates, and a hinged 3D vault arena. |
 | **04** | **Storage Lab** | `#storage` | Dual-stream database leak simulator comparing **Plain text**, **Base64**, **AES-GCM**, **SHA-256**, **SHA-256 + 128-bit Salt**, and **PBKDF2-HMAC-SHA256** across two users sharing the same password. |
 | **05** | **Risk** | `#risk` | $\text{Risk} = \text{Likelihood} \times \text{Impact}$ across `General`, `Social`, `Email`, and `Banking` accounts, plotted on a 5x5 extruded 3D terrain with a reduction-trajectory arc and prioritized security controls. |
-| **06** | **Improve** | `#improve` | Web Crypto (`crypto.getRandomValues`) password and 7,776-word EFF passphrase generator using unbiased rejection sampling, live option regeneration, and Before/After score delta. |
+| **06** | **Improve** | `#improve` | Web Crypto (`crypto.getRandomValues`) password and 7,776-word EFF passphrase generator using unbiased rejection sampling, live option regeneration, and Before/After score delta |
 | **07** | **Algorithms** | `#algorithms` | Viva-ready reference separating **Course Concepts**, **Original Analyzer Logic**, and **Beyond-Syllabus Techniques** with formulas, complexities, and source links. |
 
 ---
